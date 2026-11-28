@@ -1,0 +1,59 @@
+type,from,to,note
+# Spanish (Latin American, seseo): after Martínez-Celdrán et al. (2003), Illustrations of the IPA, JIPA 33(2)
+# Written from general descriptions: check against the source before teaching with it
+language,Spanish
+# Spelling is close to the sound, so these letter rules read ordinary text (no context rules yet:
+# b d g are always stops here, x is always ks, and only written accents mark stress)
+letter,que,ke
+letter,qui,ki
+letter,gue,ge
+letter,gui,gi
+letter,güe,gwe
+letter,güi,gwi
+letter,ce,se,seso: θe in Spain
+letter,ci,si,seso: θi in Spain
+letter,ge,xe
+letter,gi,xi
+letter,ch,tʃ
+letter,ll,ʝ
+letter,rr,r
+letter,ñ,ɲ
+letter,j,x
+letter,h,,silent
+letter,v,b
+letter,z,s,seso: θ in Spain
+letter,c,k
+letter,y,ʝ
+letter,x,ks
+setting,accent-stress,on,a written accent marks stress (qué, está), not a tone
+setting,aspiration,off,Spanish p t k are unaspirated
+consonant,p,phoneme
+consonant,b,phoneme
+consonant,t,phoneme
+consonant,d,phoneme
+consonant,k,phoneme
+consonant,g,phoneme
+consonant,tʃ,phoneme
+consonant,f,phoneme
+consonant,s,phoneme
+consonant,x,phoneme
+consonant,ʝ,phoneme
+consonant,m,phoneme
+consonant,n,phoneme
+consonant,ɲ,phoneme
+consonant,l,phoneme
+consonant,ɾ,phoneme,r between vowels
+consonant,r,phoneme,rr and word-initial r
+consonant,θ,allophone,in Spain (a phoneme there)
+consonant,β,allophone,b between vowels
+consonant,ð,allophone,d between vowels
+consonant,ɣ,allophone,g between vowels
+consonant,ŋ,allophone,n before k g
+consonant,z,allophone,s before a voiced consonant
+consonant,j,allophone,i as a glide
+consonant,w,allophone,u as a glide
+vowel,i
+vowel,e
+vowel,a
+vowel,o
+vowel,u

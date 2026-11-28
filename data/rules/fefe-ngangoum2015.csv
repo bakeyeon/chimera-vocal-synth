@@ -1,7 +1,45 @@
 type,from,to,note
 # Fe'fe' (Fɛʔfɛʔ) as transcribed in Ngangoum (2015), When synchrony meets diachrony (Utrecht PhD)
+language,Fe'fe'
 letter,α,a,the thesis writes /a/ with Greek alpha
 tone,ˊ,high,symbols list
 tone,ˈ,mid,mid or raised-low (p. 23)
 tone,ˋ,low,symbols list
 setting,aspiration,off,no English aspiration of p t k
+# consonants: Hyman (1972: 30); in parentheses there (allophone here) = not underlying
+# Americanist letters read as IPA by their column: palatal c j = c ɟ, š ž = ʃ ʒ, y = j
+consonant,b,phoneme
+consonant,t,phoneme
+consonant,d,phoneme
+consonant,c,phoneme
+consonant,ɟ,phoneme
+consonant,k,phoneme
+consonant,g,phoneme
+consonant,f,phoneme
+consonant,s,phoneme
+consonant,h,phoneme
+consonant,v,phoneme
+consonant,z,phoneme
+consonant,m,phoneme
+consonant,n,phoneme
+consonant,ŋ,phoneme
+consonant,ʔ,phoneme
+consonant,p,allophone
+consonant,ʃ,allophone
+consonant,ʒ,allophone
+consonant,ɣ,allophone
+consonant,ɲ,allophone
+consonant,w,allophone
+consonant,l,allophone
+consonant,j,allophone
+# vowels: Sadembouo & Chumbow (1990), places read by eye off their vowel chart; empty = the voice's own place
+vowel,i
+vowel,ʉ
+vowel,u
+vowel,e
+vowel,ø
+vowel,ɛ
+vowel,a,1.00 0.05,open front: the chart's corner
+vowel,ɐ
+vowel,ʌ,0.60 1.00,open-mid back: on the back edge with ɔ
+vowel,ɔ

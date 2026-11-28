@@ -1,0 +1,35 @@
+type,from,to,note
+# Korean (Seoul): after Lee (1993), Illustrations of the IPA, Handbook of the IPA
+# Written from general descriptions: check against the source before teaching with it
+language,Korean
+# The words box takes IPA here; for Hangul, Sing reads it (Speak's text front ends don't yet)
+# Stops and affricates are three-way at each place: lax p t k tɕ, aspirated pʰ tʰ kʰ tɕʰ, tense p͈ t͈ k͈ tɕ͈ s͈.
+# The chart marks the place once; write the series in IPA (pʰ, p˭ for tense)
+consonant,p,phoneme,ㅂ ㅍ ㅃ
+consonant,t,phoneme,ㄷ ㅌ ㄸ
+consonant,k,phoneme,ㄱ ㅋ ㄲ
+consonant,tɕ,phoneme,ㅈ ㅊ ㅉ
+consonant,s,phoneme,ㅅ ㅆ
+consonant,h,phoneme,ㅎ
+consonant,m,phoneme
+consonant,n,phoneme
+consonant,ŋ,phoneme,ㅇ in a coda
+consonant,l,phoneme,ㄹ in a coda
+consonant,j,phoneme,the glide of ㅑ ㅕ
+consonant,w,phoneme,the glide of ㅘ ㅝ
+consonant,b,allophone,lax ㅂ between voiced sounds
+consonant,d,allophone,lax ㄷ between voiced sounds
+consonant,g,allophone,lax ㄱ between voiced sounds
+consonant,dʑ,allophone,lax ㅈ between voiced sounds
+consonant,ɾ,allophone,ㄹ between vowels
+consonant,ɕ,allophone,ㅅ before i
+consonant,ɦ,allophone,ㅎ between voiced sounds
+# vowels: the monophthongs of Seoul speech; e and ɛ (ㅔ ㅐ) have merged for most younger speakers
+vowel,i,,ㅣ
+vowel,e,,ㅔ
+vowel,ɛ,,ㅐ
+vowel,ɯ,,ㅡ
+vowel,ʌ,,ㅓ
+vowel,a,,ㅏ
+vowel,o,,ㅗ
+vowel,u,,ㅜ
