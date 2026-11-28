@@ -2226,6 +2226,143 @@ input[type="range"]::-moz-range-thumb {
   }
 }
 
+/* a language's inventory (Rules): its name, its vowels on the chart, its consonants marked */
+.say-lang {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--frame);
+}
+
+.say-lang-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.say-lang-name input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 3px 8px;
+  background: var(--black);
+  color: var(--blue);
+  border: 1px solid var(--frame);
+  border-radius: 0;
+  font-family: var(--font);
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+
+.say-lang-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.say-lang-link {
+  font-size: 13px;
+  color: var(--blue);
+}
+
+.vowel-chart {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.vowel-chart svg {
+  width: 100%;
+  max-width: 460px;
+  height: auto;
+  touch-action: none;
+  user-select: none;
+}
+
+.vc-edge {
+  stroke: var(--blue-mid);
+  stroke-width: 1.4;
+}
+
+.vc-grid {
+  stroke: var(--frame);
+  stroke-width: 1;
+}
+
+.vc-axis {
+  fill: var(--label-quiet);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.vc-vowel {
+  cursor: grab;
+}
+
+.vc-vowel.dragging {
+  cursor: grabbing;
+}
+
+.vc-hit {
+  fill: transparent;
+}
+
+.vc-vowel:hover .vc-hit,
+.vc-vowel.dragging .vc-hit {
+  fill: var(--caliper-dim);
+}
+
+.vc-dot {
+  fill: var(--amber);
+}
+
+.vc-sym {
+  fill: var(--ink);
+  font-size: 17px;
+}
+
+.vc-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* the consonant chart with an inventory: its consonants stand out, the rest step back */
+.ipa-chart button.ipa.in,
+.ipa-other button.ipa.in {
+  color: var(--amber);
+  border-color: var(--amber);
+}
+
+.ipa-chart button.ipa.out,
+.ipa-other button.ipa.out {
+  color: var(--label-quiet);
+}
+
+.ipa-other {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 2px 2px;
+}
+
+.ipa-other-label {
+  margin-right: 6px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
 /* each sound's planned length (ms), under the transcription */
 .say .say-lengths {
   display: flex;

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { skippedLines } from "../skipped.ts";
-import { applyRules, parseRules } from "../rules.ts";
+import { applyRules, isVowelLetter, nextStatus, parseRules, setConsonant, setLanguage, type Status } from "../rules.ts";
 import { useStore } from "../store.ts";
 import { useSing } from "../singing.ts";
 import { speakText, speakPhrases, stopSpeaking, onPlan, currentPlan, spokenWordNow, speakingNow, useSpeech } from "../speech.ts";
@@ -10,6 +10,9 @@ import { Menu, Slider } from "./Controls.tsx";
 import { Chip, Screen } from "./Screen.tsx";
 import { LangPick } from "./LangPick.tsx";
 import { RulesEditor } from "./RulesEditor.tsx";
+import { VowelChart, vowelPlace } from "./VowelChart.tsx";
+import { PRESETS, presetFor } from "../presets.ts";
+import { BASE } from "../../base.ts";
 import { ActionBar, PrimaryButton } from "./ActionBar.tsx";
 import { ScoreView, planNow } from "./ScoreView.tsx";
 import { TubeView } from "./TubeView.tsx";
@@ -76,7 +79,18 @@ export const speechInfo: InfoFn = (m, _f, tele) => {
   return out;
 };
 
-function ConsonantChart(props: { onPad: (c: string) => void }) {
+/** consonants off the pulmonic chart that the voice says, for marking a language's inventory */
+const OTHER = ["w", "ɥ", "ɕ", "ʑ", "ts", "dz", "tʃ", "dʒ", "tɕ", "dʑ", "pf"];
+
+/** The consonant chart: a symbol says itself between two vowels, or, while marking a language's
+ *  inventory, cycles it through phoneme, (allophone) and not in the language. */
+function ConsonantChart(props: { onPad: (c: string) => void; marks: Map<string, Status>; marking: boolean; onMark: (c: string) => void }) {
+  const { marks, marking } = props;
+  // with an inventory, the language's own consonants stand out and the rest step back
+  const cls = (sym: string) => (marks.size ? (marks.has(sym) ? " in" : " out") : "");
+  const label = (sym: string) => (marks.get(sym) === "allophone" ? `(${sym})` : sym);
+  const press = (sym: string) => (marking ? props.onMark(sym) : props.onPad(sym));
+  const title = (sym: string) => (marking ? `${sym}: ${marks.get(sym) ?? "not in the language"} (choose to change)` : "Say it between two vowels");
   const [now, setNow] = useState<string | null>(null);
   useEffect(() => {
     const id = setInterval(() => setNow(engine.latest ? soundingSegment() : null), 60);
@@ -105,8 +119,8 @@ function ConsonantChart(props: { onPad: (c: string) => void }) {
                 <td key={i}>
                   {pair.map((sym, j) =>
                     sym ? (
-                      <button key={j} className={`ipa${sym === now ? " now" : ""}`} onClick={() => props.onPad(sym)} title={`Say it between two vowels`}>
-                        {sym}
+                      <button key={j} className={`ipa${sym === now ? " now" : ""}${cls(sym)}`} onClick={() => press(sym)} title={title(sym)}>
+                        {label(sym)}
                       </button>
                     ) : (
                       <span key={j} className="ipa-empty" />
@@ -118,6 +132,16 @@ function ConsonantChart(props: { onPad: (c: string) => void }) {
           ))}
         </tbody>
       </table>
+      {(marking || OTHER.some((o) => marks.has(o))) && (
+        <div className="ipa-other" role="group" aria-label="Other consonants">
+          <span className="ipa-other-label">Other</span>
+          {OTHER.map((sym) => (
+            <button key={sym} className={`ipa${sym === now ? " now" : ""}${cls(sym)}`} onClick={() => press(sym)} title={title(sym)}>
+              {label(sym)}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -199,6 +223,25 @@ export function SpeakRight() {
   const parsed = useMemo(() => parseRules(rules), [rules]);
   const converted = useMemo(() => (rulesOn ? applyRules(text, parsed) : ""), [rulesOn, text, parsed]);
   const asIpa = ipa || rulesOn;
+  // marking the language's consonants in the chart (in Rules), instead of saying them
+  const [marking, setMarking] = useState(false);
+  // a vowel the language places somewhere of its own is said there
+  const vowelAt = (sym: string) => {
+    const place = parsed.vowels.get(sym);
+    return place ? vowelPlace(sym, place) : undefined;
+  };
+  // sounds in the words that the language's inventory doesn't have (only once it lists some)
+  const outside = useMemo(() => {
+    if (!rulesOn || (!parsed.consonants.size && !parsed.vowels.size)) return [];
+    const out = new Set<string>();
+    for (const seg of tokenizeIpa(converted)) {
+      if (seg.ipa === "_") continue;
+      if (isVowelLetter(seg.ipa)) {
+        if (parsed.vowels.size && ![...seg.ipa].every((c) => parsed.vowels.has(c))) out.add(seg.ipa);
+      } else if (parsed.consonants.size && !parsed.consonants.has(seg.ipa)) out.add(seg.ipa);
+    }
+    return [...out];
+  }, [rulesOn, converted, parsed]);
   const speaking = useSpeaking();
   // how long each sound was planned to last (ms), as said: at this rate
   const [lengths, setLengths] = useState<{ ipa: string; ms: number }[]>([]);
@@ -227,7 +270,7 @@ export function SpeakRight() {
       await start();
       // the audio didn't start (the error shows on the bar): speaking would only light Stop
       if (!useStore.getState().started) return;
-      await speakText(rulesOn ? converted : text, { ipa: asIpa, lang, body, rate, f0 });
+      await speakText(rulesOn ? converted : text, { ipa: asIpa, lang, body, rate, f0, vowelAt: rulesOn ? vowelAt : undefined });
     } finally {
       setBusy(false);
     }
@@ -237,6 +280,24 @@ export function SpeakRight() {
     await start();
     if (!useStore.getState().started) return;
     speakPhrases([{ segments: tokenizeIpa(`ˈ${vowel}${c}${vowel}`), intonation: "flat" }], { body, rate, f0 });
+  };
+
+  // the ready-made profile the typed language name means, loaded over the rules on request
+  const preset = presetFor(parsed.language ?? "");
+  const loadPreset = async () => {
+    if (!preset) return;
+    const others = parseRules(rules);
+    const has = others.count - (others.language ? 1 : 0);
+    if (has > 0 && !window.confirm(`Replace the ${has} rules here with the ${preset.name} preset? Save CSV first to keep them.`)) return;
+    const r = await fetch(`${BASE}data/rules/${preset.file}`);
+    if (r.ok) setRules(await r.text());
+  };
+
+  // a vowel on the language's chart, said on its own where it is placed
+  const sayVowel = async (sym: string, at: [number, number, number]) => {
+    await start();
+    if (!useStore.getState().started) return;
+    speakPhrases([{ segments: tokenizeIpa(`ˈ${sym}`).map((s) => (isVowelLetter(s.ipa) ? { ...s, vowelAt: at } : s)), intonation: "flat" }], { body, rate, f0 });
   };
 
   const press = () => (speaking ? stopSpeaking() : void speak());
@@ -327,6 +388,11 @@ export function SpeakRight() {
                     {l.what}: <span className="say-skipped-sym">{l.symbols.join(" ")}</span>
                   </p>
                 ))}
+                {outside.length > 0 && (
+                  <p>
+                    Not in {parsed.language || "the language"}: <span className="say-skipped-sym">{outside.join(" ")}</span>
+                  </p>
+                )}
               </div>
             </div>
           </div>
@@ -339,6 +405,39 @@ export function SpeakRight() {
               ipa={converted}
             />
           )}
+          {rulesOn && (
+            <div className="say-lang">
+              <label className="say-lang-name">
+                <span>Language</span>
+                <input
+                  value={parsed.language ?? ""}
+                  onChange={(e) => setRules(setLanguage(rules, e.target.value))}
+                  onKeyDown={(e) => e.stopPropagation()}
+                  list="language-presets"
+                  placeholder="Its name, e.g. Korean, Deutsch, Fe'fe'"
+                />
+                <datalist id="language-presets">
+                  {PRESETS.map((p) => (
+                    <option key={p.name} value={p.name} />
+                  ))}
+                </datalist>
+              </label>
+              <div className="say-lang-tools">
+                {preset && (
+                  <Chip toggle={false} onClick={() => void loadPreset()} title={`Fill in ${preset.name}'s inventory${preset.name === "Spanish" ? " and spelling rules" : ""}, from its Illustration of the IPA`}>
+                    Load {preset.name} rules
+                  </Chip>
+                )}
+                {parsed.language && (
+                  <a className="say-lang-link" href={`https://en.wikipedia.org/w/index.php?search=${encodeURIComponent(`${preset?.name ?? parsed.language} phonology`)}`} target="_blank" rel="noreferrer" title="Opens Wikipedia in a new tab (the name is sent to Wikipedia only if you open it)">
+                    {preset?.name ?? parsed.language} phonology on Wikipedia ↗
+                  </a>
+                )}
+              </div>
+              <p className="say-rules-note">Vowels: choose them under the chart, drag each to where the language has it, click one to hear it. Consonants: Mark, in the chart below.</p>
+              <VowelChart rules={rules} onRules={setRules} vowels={parsed.vowels} onPlay={(sym, at) => void sayVowel(sym, at)} />
+            </div>
+          )}
           {inPlugin && <Lines />}
         </div>
       </Screen>
@@ -348,9 +447,14 @@ export function SpeakRight() {
       <Screen
         className="s-chart"
         title="Consonants"
-        sub="Between two vowels"
+        sub={marking && rulesOn ? `Marking ${parsed.language || "the language"}: phoneme, (allophone), none` : "Between two vowels"}
         tools={
           <div className="vowel-pick" role="group" aria-label="Vowel around it">
+            {rulesOn && (
+              <Chip on={marking} onClick={() => setMarking(!marking)} title="Choose consonants to mark the language's inventory: phoneme, (allophone), not in it">
+                Mark
+              </Chip>
+            )}
             {["ɑ", "i", "u", "ə"].map((v) => (
               <Chip key={v} on={vowel === v} onClick={() => setVowel(v)} className="ipa-chip">
                 {v}
@@ -359,7 +463,12 @@ export function SpeakRight() {
           </div>
         }
       >
-        <ConsonantChart onPad={(c) => void pad(c)} />
+        <ConsonantChart
+          onPad={(c) => void pad(c)}
+          marks={rulesOn ? parsed.consonants : new Map()}
+          marking={marking && rulesOn}
+          onMark={(c) => setRules(setConsonant(rules, c, nextStatus(parsed.consonants.get(c))))}
+        />
       </Screen>
       <Screen watch className="s-tube" title="Tube" sub="Glottis to lips">
         <TubeView />

@@ -472,3 +472,31 @@ chosen rate). In IPA, `{ms}` after a sound sets it: `ˈbɔɪz{120}` and `ˈbɔɪ
 z (`tests/ipa_lengths.rs`). The duration rules (Klatt's, for English) know nothing of morphology:
 the s of a plural, a clitic and a stem come out alike unless a length is written. Note that `ts`
 is read as one affricate, tie bar or not (`kæts` has no separate s).
+
+## A language's inventory (Rules)
+
+Under the rules, a language can be named and its sounds marked, as a description's tables give
+them: **vowels** on a vowel chart (choose a symbol under it, drag it to where the language has it,
+click it to hear it there; rounded right of its dot, unrounded left, as on the IPA chart) and
+**consonants** on Speak's consonant chart (**Mark**: each choice cycles phoneme, (allophone), not in
+the language; an Other row holds w ɥ ɕ ʑ and the affricates). Once an inventory lists sounds, the
+notice names those in the words it lacks ("Not in Fe'fe': ...").
+
+They are rows of the same CSV, so a language is one file (`public/data/rules/fefe-ngangoum2015.csv`:
+Hyman 1972's consonants, Sadembouo & Chumbow 1990's vowels):
+
+```csv
+language,Fe'fe'
+consonant,t,phoneme
+consonant,ʃ,allophone
+vowel,ɐ
+vowel,a,1.00 0.05,open front: the chart's corner
+```
+
+A vowel's place is "height backness [rounding]", each 0 … 1, in the coordinates of the reference
+vowels (`vowel_data.rs`); empty: the symbol's own. The voice says a placed vowel through
+`Segment::vowel_at`: the calibrated vowels nearest the place (four, rounding counted as a third
+axis), weighted by inverse squared distance (`planner::vowel_at_artic`, `tests/vowel_chart.rs`: on a
+reference it is that vowel; halfway from i to e, F1 337 / 425 / 462 Hz; ɐ moved forward, F2 1408 →
+1656 Hz). The references' open back vowels sit close in F2 (ɑ 1333, ʌ 1200, ɐ 1350 Hz), so moving
+an open vowel backward changes it less than moving it forward.

@@ -1,0 +1,35 @@
+type,from,to,note
+# Standard Chinese (Mandarin, Beijing): after Lee & Zee (2003), Illustrations of the IPA, JIPA 33(1)
+# Written from general descriptions: check against the source before teaching with it
+language,Mandarin
+# The words box takes IPA here; for characters and pinyin, Sing reads them
+# Stops and affricates come in pairs: unaspirated p t k ts tʂ tɕ, aspirated pʰ tʰ kʰ tsʰ tʂʰ tɕʰ (the chart marks the place once)
+consonant,p,phoneme,b p
+consonant,t,phoneme,d t
+consonant,k,phoneme,g k
+consonant,ts,phoneme,z c
+consonant,tʂ,phoneme,zh ch
+consonant,tɕ,phoneme,j q
+consonant,f,phoneme
+consonant,s,phoneme
+consonant,ʂ,phoneme,sh
+consonant,ɕ,phoneme,x
+consonant,x,phoneme,h
+consonant,ʐ,phoneme,r (also described as ɻ)
+consonant,m,phoneme
+consonant,n,phoneme
+consonant,ŋ,phoneme,only in a coda
+consonant,l,phoneme
+consonant,j,allophone,i as a glide
+consonant,w,allophone,u as a glide
+consonant,ɥ,allophone,ü as a glide
+# vowels: i y u ə a are often taken as the phonemes, the rest as their variants
+vowel,i
+vowel,y
+vowel,u
+vowel,ə
+vowel,a
+vowel,ɤ,,e alone (饿)
+vowel,o
+vowel,e,,e after i ü (谢)
+vowel,ɛ,,a between i and n (天)

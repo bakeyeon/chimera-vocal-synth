@@ -94,12 +94,16 @@ export function speakPhrases(phrases: { segments: Segment[]; intonation?: "state
   return current;
 }
 
-/** Say text: IPA, or words read as `lang` (English unless said). */
-export async function speakText(text: string, o: { ipa: boolean; lang?: Lang; body: BodyMix; rate: number; f0: number }): Promise<SpokenPlan | null> {
+/** Say text: IPA, or words read as `lang` (English unless said). `vowelAt`: in IPA, where on the vowel
+ *  chart to say a vowel (a language's own vowels, from its inventory); undefined: the symbol's own. */
+export async function speakText(text: string, o: { ipa: boolean; lang?: Lang; body: BodyMix; rate: number; f0: number; vowelAt?: (ipa: string) => [number, number, number] | undefined }): Promise<SpokenPlan | null> {
   if (!text.trim()) return null;
   let phrases: Phrase[];
-  if (o.ipa) phrases = ipaToPhrases(text);
-  else if (o.lang === "tr") phrases = turkishPhrases(text);
+  if (o.ipa) {
+    phrases = ipaToPhrases(text);
+    const at = o.vowelAt;
+    if (at) phrases = phrases.map((p) => ({ ...p, segments: p.segments.map((s) => (at(s.ipa) ? { ...s, vowelAt: at(s.ipa) } : s)) }));
+  } else if (o.lang === "tr") phrases = turkishPhrases(text);
   else {
     try {
       await g2p.load();

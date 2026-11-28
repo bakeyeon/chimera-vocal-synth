@@ -177,6 +177,8 @@ export interface Segment {
   length?: number;
   /** a vowel's level tone, 5 extra-high … 1 extra-low (IPA double acute, acute, macron, grave, double grave) */
   tone?: number;
+  /** a vowel said at this place on the vowel chart: [height 0 close … 1 open, backness 0 front … 1 back, rounding 0 … 1] */
+  vowelAt?: [number, number, number];
 }
 
 /** What the engine will not say as written in a piece of IPA text (see `skippedIpa`). */

@@ -22,14 +22,17 @@ All are `fetch` calls to the app's own origin (relative to `BASE`, `src/base.ts`
 | The English pronouncing dictionary `data/cmudict.txt.gz` | `src/wasm/engine.ts`, `EnglishG2P.load` → `fetchGzText` | the first time English is spoken or sung |
 | The Mandarin lexicon `data/mandarin.txt.gz` | `src/wasm/engine.ts`, the lexicon's `load` | when lyrics contain Han characters |
 | The example rules `data/rules/fefe-ngangoum2015.csv` | `src/ui/components/RulesEditor.tsx`, `example()` | on the Fe'fe' example button |
+| A language preset `data/rules/presets/*.csv` | `src/ui/components/SpeakPanel.tsx`, `loadPreset` | on Load … rules, after a language name that has one |
 | A duet's files (`?show=<id>`) | `src/ui/components/DuetPage.tsx` | only with `?show=` in the address; this site ships no shows |
 
 Two more requests exist only inside the plugin (a DAW plugin that shows the same page from the
 person's own computer): `src/ui/pluginState.ts` (`request`) and `src/ui/speech.ts`
 (`followSpoken`, `/speech/…`). They go to the plugin on that computer, not to the internet.
 
-The page links to GitHub (top bar, README) and the plugin page links to chimera.audio; a link
-loads nothing until it is clicked.
+The page links to GitHub (top bar, README), the plugin page to chimera.audio, and Rules to a
+Wikipedia search for the typed language's phonology (`SpeakPanel.tsx`, `say-lang-link`). A link
+loads nothing until it is clicked; the Wikipedia one puts the language name in its address, so
+that name reaches Wikipedia only when the person opens it.
 
 ## Browser storage
 

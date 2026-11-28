@@ -1,0 +1,33 @@
+type,from,to,note
+# Japanese (Tokyo): after Okada (1991), Illustrations of the IPA, Handbook of the IPA
+# Written from general descriptions: check against the source before teaching with it
+language,Japanese
+# The words box takes IPA here; for kana, Sing reads it
+consonant,p,phoneme
+consonant,b,phoneme
+consonant,t,phoneme
+consonant,d,phoneme
+consonant,k,phoneme
+consonant,g,phoneme
+consonant,s,phoneme
+consonant,z,phoneme
+consonant,h,phoneme
+consonant,m,phoneme
+consonant,n,phoneme
+consonant,ɾ,phoneme
+consonant,j,phoneme
+consonant,w,phoneme
+consonant,ɴ,phoneme,the moraic nasal ん at the end of an utterance
+consonant,ts,allophone,t before ɯ (つ)
+consonant,tɕ,allophone,t before i (ち)
+consonant,ɕ,allophone,s before i (し)
+consonant,dʑ,allophone,z before i (じ)
+consonant,ɸ,allophone,h before ɯ (ふ)
+consonant,ç,allophone,h before i (ひ)
+consonant,ŋ,allophone,g between vowels for some speakers; ん before k g
+consonant,ɲ,allophone,n before i
+vowel,i
+vowel,e
+vowel,a
+vowel,o
+vowel,ɯ,,unrounded or compressed u

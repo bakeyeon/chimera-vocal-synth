@@ -1,0 +1,37 @@
+type,from,to,note
+# Turkish (Istanbul): after Zimmer & Orgun (1992), Illustrations of the IPA, Handbook of the IPA
+# Written from general descriptions: check against the source before teaching with it
+language,Turkish
+# The words box takes IPA here; for Turkish text use TR outside Rules (it reads Turkish spelling)
+consonant,p,phoneme
+consonant,b,phoneme
+consonant,t,phoneme
+consonant,d,phoneme
+consonant,k,phoneme
+consonant,g,phoneme
+consonant,tʃ,phoneme,ç
+consonant,dʒ,phoneme,c
+consonant,f,phoneme
+consonant,v,phoneme
+consonant,s,phoneme
+consonant,z,phoneme
+consonant,ʃ,phoneme,ş
+consonant,ʒ,phoneme,j (loans)
+consonant,h,phoneme
+consonant,m,phoneme
+consonant,n,phoneme
+consonant,l,phoneme
+consonant,ɾ,phoneme,r
+consonant,j,phoneme,y
+consonant,c,allophone,k with front vowels
+consonant,ɟ,allophone,g with front vowels
+consonant,ɫ,allophone,l with back vowels
+consonant,ʋ,allophone,v between vowels for some speakers
+vowel,i
+vowel,y,,ü
+vowel,ɯ,,ı
+vowel,u
+vowel,e
+vowel,ø,,ö
+vowel,a
+vowel,o

@@ -3,7 +3,7 @@
  * fields are), kept as CSV (src/ui/rules.ts). Load CSV and Save CSV move them in and out of a file;
  * "As CSV" shows the same rules as text, for pasting many rows at once.
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BASE } from "../../base.ts";
 import { csvToRows, rowError, rowsToCsv, SETTINGS, TONE_LEVELS, type RowType, type RuleRow } from "../rules.ts";
 import { Chip } from "./Screen.tsx";
@@ -12,6 +12,9 @@ const TYPES: { value: RowType; label: string }[] = [
   { value: "letter", label: "Letter" },
   { value: "tone", label: "Tone" },
   { value: "setting", label: "Setting" },
+  { value: "language", label: "Language" },
+  { value: "consonant", label: "Consonant" },
+  { value: "vowel", label: "Vowel" },
   { value: "comment", label: "Note" },
 ];
 
@@ -20,7 +23,7 @@ const TONE_MARKS = ["ˊ", "ˋ", "ˈ", "ˉ", "˝", "unmarked"];
 
 const CSV_PLACEHOLDER = ["type,from,to,note", "letter,α,a,Greek alpha for /a/", "tone,ˈ,mid,vertical line above", "tone,unmarked,low", "setting,aspiration,off"].join("\n");
 
-const blank = (type: RowType = "letter"): RuleRow => ({ type, from: "", to: type === "tone" ? "high" : type === "setting" ? "off" : "", note: "" });
+const blank = (type: RowType = "letter"): RuleRow => ({ type, from: "", to: type === "tone" ? "high" : type === "setting" ? "off" : type === "consonant" ? "phoneme" : "", note: "" });
 
 /** a row turned into another type keeps what still makes sense and fills the rest with defaults */
 function retype(row: RuleRow, type: RowType): RuleRow {
@@ -38,6 +41,9 @@ function RowFields(props: { row: RuleRow; i: number; onChange: (r: RuleRow) => v
   if (row.type === "comment") {
     return <input className="rule-note rule-wide" value={row.note} onChange={(e) => set({ note: e.target.value })} placeholder="A note: the source, a page" aria-label={`Row ${n}: note`} />;
   }
+  if (row.type === "language") {
+    return <input className="rule-wide" value={row.from} onChange={(e) => set({ from: e.target.value })} placeholder="The language's name" aria-label={`Row ${n}: language name`} />;
+  }
   const from =
     row.type === "setting" ? (
       <select value={row.from} onChange={(e) => set({ from: e.target.value })} aria-label={`Row ${n}: setting`}>
@@ -52,7 +58,7 @@ function RowFields(props: { row: RuleRow; i: number; onChange: (r: RuleRow) => v
         value={row.from}
         onChange={(e) => set({ from: e.target.value })}
         list={row.type === "tone" ? "rule-tone-marks" : undefined}
-        placeholder={row.type === "tone" ? "mark, e.g. ˈ" : "as written, e.g. α"}
+        placeholder={row.type === "tone" ? "mark, e.g. ˈ" : row.type === "consonant" || row.type === "vowel" ? "IPA" : "as written, e.g. α"}
         aria-label={`Row ${n}: from`}
       />
     );
@@ -71,6 +77,13 @@ function RowFields(props: { row: RuleRow; i: number; onChange: (r: RuleRow) => v
         <option value="on">on</option>
         <option value="off">off</option>
       </select>
+    ) : row.type === "consonant" ? (
+      <select value={row.to || "phoneme"} onChange={(e) => set({ to: e.target.value })} aria-label={`Row ${n}: phoneme or allophone`}>
+        <option value="phoneme">phoneme</option>
+        <option value="allophone">(allophone)</option>
+      </select>
+    ) : row.type === "vowel" ? (
+      <input value={row.to} onChange={(e) => set({ to: e.target.value })} placeholder="height backness" aria-label={`Row ${n}: place on the vowel chart`} />
     ) : (
       <input value={row.to} onChange={(e) => set({ to: e.target.value })} placeholder="IPA, e.g. a" aria-label={`Row ${n}: to`} />
     );
@@ -87,6 +100,11 @@ export function RulesEditor(props: { rules: string; onRules: (csv: string) => vo
   const file = useRef<HTMLInputElement>(null);
   const [rows, setRows] = useState<RuleRow[]>(() => csvToRows(props.rules));
   const [asCsv, setAsCsv] = useState(false);
+  // the charts change the same CSV: when it changes from outside the table, the table follows
+  useEffect(() => {
+    if (props.rules !== rowsToCsv(rows)) setRows(csvToRows(props.rules));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.rules]);
   /** new rules from outside the table (a file, the example, Clear) */
   const replace = (csv: string) => {
     setRows(csvToRows(csv));

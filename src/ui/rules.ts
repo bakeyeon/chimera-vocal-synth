@@ -12,9 +12,17 @@
  * - `tone`: a tone mark (spacing ˊ ˋ ˈ ˉ ˇ ˆ ¨ or combining) means this level: extra-high, high, mid,
  *   low, extra-low (or 5 … 1, H M L). `unmarked` gives a vowel with no tone mark a level.
  * - `setting`: `lowercase` on|off (default on: IPA has no capitals), `aspiration` on|off (default:
- *   the engine's English rule).
+ *   the engine's English rule), `accent-stress` on|off (default off: an acute or grave on a vowel left
+ *   after the letter rules marks stress, as in Spanish qué, instead of a tone).
+ * A language's inventory, for the charts (it changes no letters):
+ * - `language`: its name (`from`).
+ * - `consonant`: a consonant it has: `phoneme`, or `allophone` (shown in parentheses).
+ * - `vowel`: a vowel it has and where on the vowel chart: `to` = "height backness [rounding]", each
+ *   0 … 1 (height 0 close … 1 open, backness 0 front … 1 back, rounding 0 spread … 1 round; unsaid:
+ *   the symbol's own; an empty `to`: the symbol's own place). The voice says the vowel there
+ *   (`Segment::vowel_at`).
  * Lines starting with # and empty lines are skipped; a header row (`type,…`) is optional.
- * Types and levels also read in Korean (글자 성조 설정; 최고 고 중 저 최저).
+ * Types and levels also read in Korean (글자 성조 설정 언어 자음 모음; 최고 고 중 저 최저).
  */
 
 /** the IPA diacritic of each level tone (`Segment::tone`'s scale) */
@@ -34,11 +42,31 @@ const SPACING: Record<string, string> = {
   "ˇ": "̌", "ˆ": "̂", "^": "̂", "¨": "̈", "˝": "̋", "˜": "̃", "~": "̃",
 };
 
-const TYPES: Record<string, "letter" | "tone" | "setting"> = {
+type Kind = "letter" | "tone" | "setting" | "language" | "consonant" | "vowel";
+const TYPES: Record<string, Kind> = {
   letter: "letter", letters: "letter", 글자: "letter",
   tone: "tone", tones: "tone", 성조: "tone",
   setting: "setting", settings: "setting", 설정: "setting",
+  language: "language", 언어: "language",
+  consonant: "consonant", consonants: "consonant", 자음: "consonant",
+  vowel: "vowel", vowels: "vowel", 모음: "vowel",
 };
+
+/** a consonant's place in the language: in its inventory, or a variant of something that is */
+export type Status = "phoneme" | "allophone";
+const STATUS: Record<string, Status> = { phoneme: "phoneme", "": "phoneme", 음소: "phoneme", allophone: "allophone", "(allophone)": "allophone", 변이음: "allophone" };
+
+/** "0.8 0.5" or "0.8 0.5 1" → [height, backness, rounding or null], each 0 … 1; null if not that */
+export function parsePlace(s: string): [number, number, number | null] | null {
+  const n = s.trim().split(/[\s;/]+/).filter(Boolean).map(Number);
+  if ((n.length !== 2 && n.length !== 3) || n.some((x) => !Number.isFinite(x) || x < 0 || x > 1)) return null;
+  return [n[0], n[1], n.length === 3 ? n[2] : null];
+}
+
+/** [height, backness, rounding] → the `to` of a vowel row, two decimals */
+export function placeText(p: [number, number, number | null]): string {
+  return p.filter((x): x is number => x !== null).map((x) => x.toFixed(2)).join(" ");
+}
 
 /** the vowel letters the engine knows (ipa.rs `VOWEL_CHARS`), for `unmarked` */
 const VOWELS = new Set("iyɨʉɯuɪʏʊeøɘɵɤoəɛœɜɞʌɔæɐaɶɑɒɝɚɿʅ");
@@ -56,6 +84,15 @@ export interface Rules {
   lowercase: boolean;
   /** false: voiceless stops are said unaspirated; null: the engine's English rule */
   aspiration: boolean | null;
+  /** an acute or grave on a vowel marks stress, not tone */
+  accentStress: boolean;
+  /** the language's name, if a row gives one */
+  language: string | null;
+  /** consonants the language has */
+  consonants: Map<string, Status>;
+  /** vowels the language has, at their place on the chart (null: the symbol's own place; rounding
+   *  null: the symbol's own rounding) */
+  vowels: Map<string, [number, number, number | null] | null>;
   /** how many rules were read */
   count: number;
   /** one line per row that could not be read */
@@ -107,7 +144,7 @@ function markOf(s: string): string | null {
 }
 
 export function parseRules(csv: string): Rules {
-  const r: Rules = { letters: [], tones: new Map(), unmarked: null, lowercase: true, aspiration: null, count: 0, errors: [] };
+  const r: Rules = { letters: [], tones: new Map(), unmarked: null, lowercase: true, aspiration: null, accentStress: false, language: null, consonants: new Map(), vowels: new Map(), count: 0, errors: [] };
   csvRows(csv).forEach((cells, i) => {
     const line = i + 1;
     const [type = "", from = "", to = ""] = cells.map((c) => c.trim());
@@ -115,7 +152,7 @@ export function parseRules(csv: string): Rules {
     const kind = TYPES[type.toLowerCase()];
     if (!kind) {
       if (i === 0 && type.toLowerCase() === "type") return; // a header row
-      r.errors.push(`Line ${line}: "${type}" is not a type (letter, tone or setting)`);
+      r.errors.push(`Line ${line}: "${type}" is not a type (letter, tone, setting, language, consonant, vowel)`);
       return;
     }
     // a row not filled in yet (the editor's new row): nothing to read, nothing wrong
@@ -132,13 +169,27 @@ export function parseRules(csv: string): Rules {
         if (!mark) return void r.errors.push(`Line ${line}: "${from}" is not one tone mark`);
         r.tones.set(mark, LEVEL_MARK[level]);
       }
+    } else if (kind === "language") {
+      if (!from) return void r.errors.push(`Line ${line}: a language row needs its name in "from"`);
+      r.language = from;
+    } else if (kind === "consonant") {
+      const status = STATUS[to.toLowerCase()];
+      if (!from) return void r.errors.push(`Line ${line}: a consonant row needs the consonant in "from"`);
+      if (!status) return void r.errors.push(`Line ${line}: "${to}" is not phoneme or allophone`);
+      r.consonants.set(from.normalize("NFC"), status);
+    } else if (kind === "vowel") {
+      const place = to ? parsePlace(to) : null;
+      if (!from) return void r.errors.push(`Line ${line}: a vowel row needs the vowel in "from"`);
+      if (to && !place) return void r.errors.push(`Line ${line}: "${to}" is not a place: height and backness (and rounding), 0 to 1`);
+      r.vowels.set(from.normalize("NFC"), place);
     } else {
       const v = to.toLowerCase();
       const flag = ON.has(v) ? true : OFF.has(v) ? false : null;
       if (flag === null) return void r.errors.push(`Line ${line}: "${to}" is not on or off`);
       if (from.toLowerCase() === "lowercase") r.lowercase = flag;
       else if (from.toLowerCase() === "aspiration") r.aspiration = flag;
-      else return void r.errors.push(`Line ${line}: "${from}" is not a setting (lowercase, aspiration)`);
+      else if (from.toLowerCase() === "accent-stress") r.accentStress = flag;
+      else return void r.errors.push(`Line ${line}: "${from}" is not a setting (lowercase, aspiration, accent-stress)`);
     }
     r.count++;
   });
@@ -170,6 +221,8 @@ export function applyRules(text: string, r: Rules): string {
     out += r.tones.get(c) ?? c;
     i++;
   }
+  // a written accent left on a vowel marks its stress (Spanish qué: the que rule took the letters)
+  if (r.accentStress) out = out.replace(new RegExp(`([${[...VOWELS].join("")}])[\\u0301\\u0300]`, "gu"), "ˈ$1");
   // a vowel whose run of marks has no tone gets the unmarked level
   if (r.unmarked) {
     const cs = [...out];
@@ -194,7 +247,7 @@ export function applyRules(text: string, r: Rules): string {
 
 // ---- the editor's rows: one rule per row, typed into fields, kept as CSV
 
-export type RowType = "letter" | "tone" | "setting" | "comment";
+export type RowType = Kind | "comment";
 
 /** One row of the rules table. A comment row is a `#` line: only `note` is used. */
 export interface RuleRow {
@@ -205,7 +258,7 @@ export interface RuleRow {
 }
 
 export const TONE_LEVELS = ["extra-high", "high", "mid", "low", "extra-low"] as const;
-export const SETTINGS = ["lowercase", "aspiration"] as const;
+export const SETTINGS = ["lowercase", "aspiration", "accent-stress"] as const;
 
 /** CSV → rows. A line the table can't show as a rule (an unknown type) becomes a comment holding it, so nothing is lost. */
 export function csvToRows(csv: string): RuleRow[] {
@@ -236,4 +289,47 @@ export function rowError(row: RuleRow): string | null {
   if (row.type === "comment") return null;
   const e = parseRules(rowsToCsv([row])).errors[0];
   return e ? e.replace(/^Line \d+: /, "") : null;
+}
+
+// ---- the inventory charts edit the same CSV
+
+/** whether `ipa` is a vowel letter the engine knows (a diphthong: each of its letters) */
+export function isVowelLetter(ipa: string): boolean {
+  return [...ipa].every((c) => VOWELS.has(c));
+}
+
+/** The rules with consonant `sym` marked `status` (null: unmarked): its row changed, added or removed. */
+export function setConsonant(csv: string, sym: string, status: Status | null): string {
+  const rows = csvToRows(csv);
+  const i = rows.findIndex((r) => r.type === "consonant" && r.from.normalize("NFC") === sym);
+  if (status === null) return i < 0 ? csv : rowsToCsv(rows.filter((_, j) => j !== i));
+  if (i >= 0) rows[i] = { ...rows[i], to: status };
+  else rows.push({ type: "consonant", from: sym, to: status, note: "" });
+  return rowsToCsv(rows);
+}
+
+/** The next mark when a consonant is clicked in marking: unmarked → phoneme → allophone → unmarked. */
+export function nextStatus(s: Status | undefined): Status | null {
+  return s === undefined ? "phoneme" : s === "phoneme" ? "allophone" : null;
+}
+
+/** The rules with vowel `sym` at `place` (null: its own place; undefined: not in the language). */
+export function setVowel(csv: string, sym: string, place: [number, number, number | null] | null | undefined): string {
+  const rows = csvToRows(csv);
+  const i = rows.findIndex((r) => r.type === "vowel" && r.from.normalize("NFC") === sym);
+  if (place === undefined) return i < 0 ? csv : rowsToCsv(rows.filter((_, j) => j !== i));
+  const to = place ? placeText(place) : "";
+  if (i >= 0) rows[i] = { ...rows[i], to };
+  else rows.push({ type: "vowel", from: sym, to, note: "" });
+  return rowsToCsv(rows);
+}
+
+/** The rules with the language named `name` (empty: no language row). */
+export function setLanguage(csv: string, name: string): string {
+  const rows = csvToRows(csv);
+  const i = rows.findIndex((r) => r.type === "language");
+  if (!name.trim()) return i < 0 ? csv : rowsToCsv(rows.filter((_, j) => j !== i));
+  if (i >= 0) rows[i] = { ...rows[i], from: name };
+  else rows.unshift({ type: "language", from: name, to: "", note: "" });
+  return rowsToCsv(rows);
 }

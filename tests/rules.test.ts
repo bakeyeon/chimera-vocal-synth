@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { initEngine } from "./harness.ts";
-import { applyRules, csvRows, csvToRows, parseRules, rowError, rowsToCsv } from "../src/ui/rules.ts";
+import { applyRules, csvRows, csvToRows, nextStatus, parsePlace, parseRules, rowError, rowsToCsv, setConsonant, setLanguage, setVowel } from "../src/ui/rules.ts";
 
 const FEFE = readFileSync(new URL("../public/data/rules/fefe-ngangoum2015.csv", import.meta.url), "utf8");
 
@@ -23,8 +23,12 @@ describe("parseRules", () => {
   test("the Fe'fe' example reads with no errors", () => {
     const r = parseRules(FEFE);
     expect(r.errors).toEqual([]);
-    expect(r.count).toBe(5);
+    // 5 reading rules, the name, Hyman's 24 consonants (8 not underlying), Sadembouo & Chumbow's 10 vowels
+    expect(r.count).toBe(40);
     expect(r.aspiration).toBe(false);
+    expect(r.language).toBe("Fe'fe'");
+    expect([...r.consonants.values()].filter((s) => s === "allophone")).toHaveLength(8);
+    expect([...r.vowels.keys()]).toEqual(["i", "ʉ", "u", "e", "ø", "ɛ", "a", "ɐ", "ʌ", "ɔ"]);
   });
 
   test("a bad row is named by its line, and the rest still read", () => {
@@ -92,8 +96,9 @@ describe("through the engine", () => {
 describe("the table editor's rows", () => {
   test("the Fe'fe' example becomes rows (its # line a comment) and back, reading the same", () => {
     const rows = csvToRows(FEFE);
-    expect(rows.map((r) => r.type)).toEqual(["comment", "letter", "tone", "tone", "tone", "setting"]);
-    expect(rows[2]).toEqual({ type: "tone", from: "ˊ", to: "high", note: "symbols list" });
+    expect(rows.slice(0, 7).map((r) => r.type)).toEqual(["comment", "language", "letter", "tone", "tone", "tone", "setting"]);
+    expect(rows[3]).toEqual({ type: "tone", from: "ˊ", to: "high", note: "symbols list" });
+    expect(rows.filter((r) => r.type === "comment")).toHaveLength(4);
     const again = parseRules(rowsToCsv(rows));
     expect(again.errors).toEqual([]);
     expect(applyRules("Pάʔ nte̍e̍", again)).toBe(applyRules("Pάʔ nte̍e̍", parseRules(FEFE)));
@@ -114,5 +119,45 @@ describe("the table editor's rows", () => {
     expect(rowError({ type: "tone", from: "ˈ", to: "medium", note: "" })).toMatch(/is not a level/);
     expect(rowError({ type: "tone", from: "ˈ", to: "mid", note: "" })).toBeNull();
     expect(parseRules(rowsToCsv([{ type: "letter", from: "", to: "", note: "" }])).errors).toEqual([]);
+  });
+});
+
+describe("a language's inventory", () => {
+  test("language, consonant and vowel rows read into the inventory, Korean types too", () => {
+    const r = parseRules(["language,Fe'fe'", "consonant,t,phoneme", "consonant,ʃ,allophone", "자음,k", "vowel,ɐ,0.8 0.5", "vowel,u,0 1 1", "모음,i"].join("\n"));
+    expect(r.errors).toEqual([]);
+    expect(r.language).toBe("Fe'fe'");
+    expect([...r.consonants]).toEqual([["t", "phoneme"], ["ʃ", "allophone"], ["k", "phoneme"]]);
+    expect([...r.vowels]).toEqual([["ɐ", [0.8, 0.5, null]], ["u", [0, 1, 1]], ["i", null]]);
+  });
+
+  test("a bad place or status is named; places are 0 to 1", () => {
+    const r = parseRules(["vowel,a,1.5 0", "vowel,a,high front", "consonant,t,maybe"].join("\n"));
+    expect(r.errors).toHaveLength(3);
+    expect(parsePlace("0.3 0.2")).toEqual([0.3, 0.2, null]);
+    expect(parsePlace("1 2")).toBeNull();
+  });
+
+  test("the charts edit rows: marking cycles phoneme, allophone, none; vowels move and go", () => {
+    let csv = "";
+    csv = setConsonant(csv, "t", nextStatus(undefined));
+    expect(parseRules(csv).consonants.get("t")).toBe("phoneme");
+    csv = setConsonant(csv, "t", nextStatus("phoneme"));
+    expect(parseRules(csv).consonants.get("t")).toBe("allophone");
+    csv = setConsonant(csv, "t", nextStatus("allophone"));
+    expect(parseRules(csv).consonants.has("t")).toBe(false);
+    csv = setVowel(csv, "ɐ", null);
+    expect(parseRules(csv).vowels.get("ɐ")).toBeNull();
+    csv = setVowel(csv, "ɐ", [0.75, 0.42, null]);
+    expect(parseRules(csv).vowels.get("ɐ")).toEqual([0.75, 0.42, null]);
+    csv = setVowel(csv, "ɐ", undefined);
+    expect(parseRules(csv).vowels.size).toBe(0);
+    csv = setLanguage(csv, "Fe'fe'");
+    expect(csvToRows(csv)[0]).toEqual({ type: "language", from: "Fe'fe'", to: "", note: "" });
+  });
+
+  test("the charts leave the other rows alone", () => {
+    const csv = setVowel(setConsonant(FEFE, "p", "allophone"), "ʉ", [0, 0.5, null]);
+    expect(applyRules("Pάʔ", parseRules(csv))).toBe(applyRules("Pάʔ", parseRules(FEFE)));
   });
 });
