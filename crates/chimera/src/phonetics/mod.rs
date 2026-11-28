@@ -75,6 +75,12 @@ pub struct Segment {
     /// stress and phrase intonation; an explicit `f0` wins. None: no tone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tone: Option<u8>,
+    /// a vowel said at this place on the vowel chart instead of its calibrated one: [height (0 close
+    /// … 1 open), backness (0 front … 1 back), rounding (0 spread … 1 round)], in `vowel_data`'s
+    /// coordinates. Its articulation blends the calibrated vowels nearest that place
+    /// (`planner::vowel_at_artic`); a language's own ɐ, say. None: the symbol's own vowel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vowel_at: Option<[f64; 3]>,
 }
 
 impl Segment {

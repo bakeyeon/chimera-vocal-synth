@@ -180,6 +180,35 @@ pub fn vowel_artic(ipa: &str, body: BodyMix) -> Option<ArticPatch> {
     Some(ArticPatch::blend(&parts))
 }
 
+/// How many calibrated vowels a chart place blends, nearest first.
+const CHART_NEIGHBOURS: usize = 4;
+
+/// The articulation of a vowel at a place on the vowel chart ([height, backness, rounding], as
+/// `vowel_data` places its reference vowels): the calibrated vowels nearest it, weighted by inverse
+/// squared distance, so a place on a reference vowel gives that vowel. Only the plain chart vowels
+/// take part (not the rhotic ɝ, Mandarin's apical ɿ ʅ or its back u̠ ʊ̠, made with other parts of the
+/// tongue). Rounding counts as a third axis, so a rounded place leans on rounded vowels.
+pub fn vowel_at_artic(at: [f64; 3], body: BodyMix) -> Option<ArticPatch> {
+    let [h, b, r] = at.map(|x| x.clamp(0.0, 1.0));
+    let mut near: Vec<(f64, ArticPatch)> = super::vowel_data::VOWELS
+        .iter()
+        .filter(|v| v.ipa.chars().count() == 1 && !matches!(v.ipa, "ɝ" | "ɿ" | "ʅ"))
+        .filter_map(|v| {
+            let d2 = (h - v.height).powi(2) + (b - v.back).powi(2) + (r - if v.round { 1.0 } else { 0.0 }).powi(2);
+            vowel_artic(v.ipa, body).map(|a| (d2, a))
+        })
+        .collect();
+    near.sort_by(|x, y| x.0.total_cmp(&y.0));
+    near.truncate(CHART_NEIGHBOURS);
+    if let Some((d2, a)) = near.first()
+        && *d2 < 1e-9
+    {
+        return Some(*a);
+    }
+    let parts: Vec<(f64, ArticPatch)> = near.into_iter().map(|(d2, a)| (1.0 / d2, a)).collect();
+    (!parts.is_empty()).then(|| ArticPatch::blend(&parts))
+}
+
 fn preset_vowel_artic(ipa: &str, body: BodyName) -> Option<ArticPatch> {
     let t = vowel_table();
     let v = t.get(body.as_str()).and_then(|b| b.get(ipa)).or_else(|| t.get("male").and_then(|m| m.get(ipa)))?;
@@ -282,6 +311,7 @@ pub struct TimedSegment<'a> {
     pub breathy: Option<bool>,
     pub glide: Option<f64>,
     pub tone: Option<u8>,
+    pub vowel_at: Option<[f64; 3]>,
 }
 
 /// What [`plan_timed`] returns besides the gestures.
@@ -310,6 +340,8 @@ struct Seg<'a> {
     glide: Option<f64>,
     /// a level tone: see `Segment::tone`
     tone: Option<u8>,
+    /// a place on the vowel chart: see `Segment::vowel_at`
+    vowel_at: Option<[f64; 3]>,
 }
 
 /// glottal abduction of breathy voice: /ɦ/'s, a gap the folds still vibrate across
@@ -411,6 +443,7 @@ pub fn plan_utterance(input: &[Segment], o: &PlanOptions) -> Plan {
             breathy: s.breathy,
             glide: s.glide,
             tone: s.tone,
+            vowel_at: s.vowel_at,
         }
     });
     let mut gestures = Vec::new();
@@ -440,14 +473,14 @@ pub fn plan_timed<'a>(input: impl Iterator<Item = TimedSegment<'a>>, o: &PlanOpt
             };
             for (i, p) in parts.iter().enumerate() {
                 let dur = base * shares.get(i).copied().unwrap_or(1.0);
-                segs.push(Seg { ipa: p, dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: i > 0, aspirated: None, vot: None, nasalized: s.nasalized, palatalized: None, breathy: s.breathy, glide: None, tone: s.tone });
+                segs.push(Seg { ipa: p, dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: i > 0, aspirated: None, vot: None, nasalized: s.nasalized, palatalized: None, breathy: s.breathy, glide: None, tone: s.tone, vowel_at: None });
             }
         } else {
-            segs.push(Seg { ipa: s.ipa, dur: s.dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: false, aspirated: s.aspirated, vot: s.vot, nasalized: s.nasalized, palatalized: s.palatalized, breathy: s.breathy, glide: s.glide, tone: s.tone });
+            segs.push(Seg { ipa: s.ipa, dur: s.dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: false, aspirated: s.aspirated, vot: s.vot, nasalized: s.nasalized, palatalized: s.palatalized, breathy: s.breathy, glide: s.glide, tone: s.tone, vowel_at: s.vowel_at });
         }
     }
     for s in segs.iter_mut() {
-        let v = vowel_artic(s.ipa, body);
+        let v = vowel_artic(s.ipa, body).map(|own| s.vowel_at.and_then(|at| vowel_at_artic(at, body)).unwrap_or(own));
         if v.is_some() {
             s.vowel = v;
         } else {
