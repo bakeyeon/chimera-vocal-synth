@@ -118,6 +118,8 @@ export function parseRules(csv: string): Rules {
       r.errors.push(`Line ${line}: "${type}" is not a type (letter, tone or setting)`);
       return;
     }
+    // a row not filled in yet (the editor's new row): nothing to read, nothing wrong
+    if (!from && !to) return;
     if (kind === "letter") {
       if (!from) return void r.errors.push(`Line ${line}: a letter rule needs "from"`);
       r.letters.push([from.normalize("NFD"), to.normalize("NFD")]);
@@ -188,4 +190,50 @@ export function applyRules(text: string, r: Rules): string {
     out = cs.map((c, i) => (STOPS.has(c) && !["ʰ", "˭"].includes(cs[i + 1]) && !AFFRICATE_TAIL.has(cs[i + 1]) ? c + "˭" : c)).join("");
   }
   return out.normalize("NFC");
+}
+
+// ---- the editor's rows: one rule per row, typed into fields, kept as CSV
+
+export type RowType = "letter" | "tone" | "setting" | "comment";
+
+/** One row of the rules table. A comment row is a `#` line: only `note` is used. */
+export interface RuleRow {
+  type: RowType;
+  from: string;
+  to: string;
+  note: string;
+}
+
+export const TONE_LEVELS = ["extra-high", "high", "mid", "low", "extra-low"] as const;
+export const SETTINGS = ["lowercase", "aspiration"] as const;
+
+/** CSV → rows. A line the table can't show as a rule (an unknown type) becomes a comment holding it, so nothing is lost. */
+export function csvToRows(csv: string): RuleRow[] {
+  const out: RuleRow[] = [];
+  csvRows(csv).forEach((cells, i) => {
+    if (cells.every((c) => c.trim() === "")) return;
+    const first = cells[0].trim();
+    if (first.startsWith("#")) return void out.push({ type: "comment", from: "", to: "", note: cells.join(",").trim().replace(/^#\s?/, "") });
+    if (i === 0 && first.toLowerCase() === "type") return;
+    const kind = TYPES[first.toLowerCase()];
+    const [, from = "", to = "", ...rest] = cells.map((c) => c.trim());
+    if (kind) out.push({ type: kind, from, to, note: rest.join(", ") });
+    else out.push({ type: "comment", from: "", to: "", note: cells.join(",") });
+  });
+  return out;
+}
+
+const quote = (s: string) => (/[",\r\n]|^\s|\s$/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+
+/** rows → CSV, with the header */
+export function rowsToCsv(rows: RuleRow[]): string {
+  const lines = rows.map((r) => (r.type === "comment" ? `# ${r.note}`.trimEnd() : [r.type, r.from, r.to, r.note].map(quote).join(",").replace(/,+$/, "")));
+  return ["type,from,to,note", ...lines].join("\n") + "\n";
+}
+
+/** what is wrong with one row, or null (an empty row is not wrong yet) */
+export function rowError(row: RuleRow): string | null {
+  if (row.type === "comment") return null;
+  const e = parseRules(rowsToCsv([row])).errors[0];
+  return e ? e.replace(/^Line \d+: /, "") : null;
 }

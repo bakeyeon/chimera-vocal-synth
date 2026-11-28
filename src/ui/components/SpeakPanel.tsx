@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { skippedLines } from "../skipped.ts";
 import { applyRules, parseRules } from "../rules.ts";
-import { BASE } from "../../base.ts";
 import { useStore } from "../store.ts";
 import { useSing } from "../singing.ts";
 import { speakText, speakPhrases, stopSpeaking, onPlan, currentPlan, spokenWordNow, speakingNow, useSpeech } from "../speech.ts";
@@ -10,6 +9,7 @@ import { tokenizeIpa, type Lang } from "../../wasm/engine.ts";
 import { Menu, Slider } from "./Controls.tsx";
 import { Chip, Screen } from "./Screen.tsx";
 import { LangPick } from "./LangPick.tsx";
+import { RulesEditor } from "./RulesEditor.tsx";
 import { ActionBar, PrimaryButton } from "./ActionBar.tsx";
 import { ScoreView, planNow } from "./ScoreView.tsx";
 import { TubeView } from "./TubeView.tsx";
@@ -138,56 +138,6 @@ function saveRules(text: string): void {
     // storage unavailable: the rules still apply until the page closes
   }
 }
-const RULES_PLACEHOLDER = ["type,from,to,note", "letter,α,a,Greek alpha for /a/", "tone,ˈ,mid,vertical line above", "tone,unmarked,low", "setting,aspiration,off"].join("\n");
-
-/** Speak's reading rules: load a CSV or type rows, and see what they make of the words. */
-function RulesBox(props: { rules: string; onRules: (t: string) => void; summary: string; errors: string[]; ipa: string }) {
-  const file = useRef<HTMLInputElement>(null);
-  const load = async (f: File | undefined) => {
-    if (f) props.onRules(await f.text());
-  };
-  const example = async () => {
-    const r = await fetch(`${BASE}data/rules/fefe-ngangoum2015.csv`);
-    if (r.ok) props.onRules(await r.text());
-  };
-  return (
-    <div className="say-rules">
-      <div className="say-rules-tools">
-        <Chip toggle={false} onClick={() => file.current?.click()}>
-          Load CSV
-        </Chip>
-        <input ref={file} type="file" accept=".csv,text/csv,text/plain" hidden onChange={(e) => void load(e.target.files?.[0]).then(() => (e.target.value = ""))} />
-        <Chip toggle={false} onClick={() => void example()} title="Ngangoum (2015)'s Fe'fe' transcription">
-          Fe'fe' example
-        </Chip>
-        <Chip toggle={false} onClick={() => props.onRules("")} disabled={!props.rules}>
-          Clear
-        </Chip>
-        <span className="say-rules-summary">{props.summary}</span>
-      </div>
-      <p className="say-rules-note">Read in this browser only, never uploaded. Load only rules you may use: no copyrighted material.</p>
-      <textarea
-        className="say-rules-text"
-        value={props.rules}
-        onChange={(e) => props.onRules(e.target.value)}
-        onKeyDown={(e) => e.stopPropagation()}
-        rows={5}
-        spellCheck={false}
-        aria-label="Reading rules, as CSV rows: type, from, to, note"
-        placeholder={RULES_PLACEHOLDER}
-      />
-      <div className="say-skipped" aria-live="polite">
-        {props.errors.map((e) => (
-          <p key={e}>{e}</p>
-        ))}
-      </div>
-      <p className="say-rules-ipa" aria-label="The words as IPA">
-        {props.ipa ? `IPA: ${props.ipa}` : ""}
-      </p>
-    </div>
-  );
-}
-
 /** Whether speech is sounding, polled each frame (re-renders only when it changes). */
 function useSpeaking(): boolean {
   const [on, setOn] = useState(false);
@@ -381,7 +331,7 @@ export function SpeakRight() {
             </div>
           </div>
           {rulesOn && (
-            <RulesBox
+            <RulesEditor
               rules={rules}
               onRules={setRules}
               summary={parsed.count ? `${parsed.count} rule${parsed.count === 1 ? "" : "s"}` : "No rules: the words are read as IPA"}

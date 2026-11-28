@@ -2124,6 +2124,108 @@ input[type="range"]::-moz-range-thumb {
   word-break: break-word;
 }
 
+/* the rules table: one rule per row (type, from, to, note, delete); on a phone the note wraps */
+.rule-table {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rule-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) 28px;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+
+.rule-head {
+  font-size: 12px;
+  color: var(--text-dim);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.rule-row input,
+.rule-row select {
+  min-width: 0;
+  width: 100%;
+  height: 30px;
+  padding: 3px 6px;
+  background: var(--black);
+  color: var(--blue);
+  border: 1px solid var(--frame);
+  border-radius: 0;
+  font-family: var(--font);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+
+.rule-row input:focus,
+.rule-row select:focus {
+  outline: none;
+  border-color: var(--blue-dim);
+}
+
+.rule-row.bad input,
+.rule-row.bad select {
+  border-color: var(--red);
+}
+
+.rule-row .rule-wide {
+  grid-column: 2 / 5;
+}
+
+.rule-del {
+  grid-column: 5;
+  grid-row: 1;
+  height: 30px;
+  background: transparent;
+  border: 1px solid var(--frame);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.rule-del:hover {
+  color: var(--red);
+  border-color: var(--red);
+}
+
+.say .rule-err {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+  color: var(--red);
+}
+
+.rule-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+@media (max-width: 640px) {
+  .rule-row {
+    grid-template-columns: 76px minmax(0, 1fr) minmax(0, 1fr) 28px;
+  }
+  .rule-head {
+    display: none;
+  }
+  .rule-row .rule-note {
+    grid-column: 2 / 4;
+  }
+  .rule-row .rule-wide {
+    grid-column: 2 / 4;
+  }
+  .rule-del {
+    grid-column: 4;
+  }
+}
+
 /* each sound's planned length (ms), under the transcription */
 .say .say-lengths {
   display: flex;

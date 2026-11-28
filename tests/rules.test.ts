@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { initEngine } from "./harness.ts";
-import { applyRules, csvRows, parseRules } from "../src/ui/rules.ts";
+import { applyRules, csvRows, csvToRows, parseRules, rowError, rowsToCsv } from "../src/ui/rules.ts";
 
 const FEFE = readFileSync(new URL("../public/data/rules/fefe-ngangoum2015.csv", import.meta.url), "utf8");
 
@@ -86,5 +86,33 @@ describe("through the engine", () => {
     expect(skippedIpa(ipa)).toEqual({ unknown: [], noSound: [], ignoredMarks: [] });
     const tones = tokenizeIpa(ipa).filter((s) => s.tone).map((s) => `${s.ipa}${s.tone}`);
     expect(tones).toEqual(["a4", "ɛ4", "e3", "e3", "a4", "ø3", "ø3", "u4", "a4"]);
+  });
+});
+
+describe("the table editor's rows", () => {
+  test("the Fe'fe' example becomes rows (its # line a comment) and back, reading the same", () => {
+    const rows = csvToRows(FEFE);
+    expect(rows.map((r) => r.type)).toEqual(["comment", "letter", "tone", "tone", "tone", "setting"]);
+    expect(rows[2]).toEqual({ type: "tone", from: "ˊ", to: "high", note: "symbols list" });
+    const again = parseRules(rowsToCsv(rows));
+    expect(again.errors).toEqual([]);
+    expect(applyRules("Pάʔ nte̍e̍", again)).toBe(applyRules("Pάʔ nte̍e̍", parseRules(FEFE)));
+  });
+
+  test("commas, quotes and combining marks in a cell survive the round trip", () => {
+    const rows = [{ type: "letter" as const, from: ",", to: "ʔ", note: 'a "comma", really' }, { type: "letter" as const, from: "ŋ", to: "ŋ̍", note: "" }];
+    expect(csvToRows(rowsToCsv(rows))).toEqual(rows);
+  });
+
+  test("an unknown type is kept as a comment, not lost", () => {
+    expect(csvToRows("sound,x,y")).toEqual([{ type: "comment", from: "", to: "", note: "sound,x,y" }]);
+  });
+
+  test("each row says what is wrong with it; an empty row is not wrong yet", () => {
+    expect(rowError({ type: "letter", from: "", to: "", note: "" })).toBeNull();
+    expect(rowError({ type: "letter", from: "", to: "x", note: "" })).toBe('a letter rule needs "from"');
+    expect(rowError({ type: "tone", from: "ˈ", to: "medium", note: "" })).toMatch(/is not a level/);
+    expect(rowError({ type: "tone", from: "ˈ", to: "mid", note: "" })).toBeNull();
+    expect(parseRules(rowsToCsv([{ type: "letter", from: "", to: "", note: "" }])).errors).toEqual([]);
   });
 });
