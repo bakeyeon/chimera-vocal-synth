@@ -5,6 +5,7 @@
 > each sound's length in ms, a light theme). I'm not a phonetician, so please take it as a fun
 > experiment. Try it at [bakeyeon.github.io/chimera-vocal-synth](https://bakeyeon.github.io/chimera-vocal-synth/).
 > Please don't upload or commit copyrighted material here (recordings, PDFs, book or article text).
+> What the site sends and stores (nothing you type leaves the browser): [docs/data-and-privacy.md](docs/data-and-privacy.md).
 
 A physical-modeling voice synthesizer in the browser. Every sound comes from a simulated
 airway (lungs, vocal folds or syrinx, a branched vocal tract, lips, nose), not from samples.
