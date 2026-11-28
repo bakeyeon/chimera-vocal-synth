@@ -10,7 +10,9 @@
  *
  * - `letter`: replace `from` with `to` (longest first, one pass: what a rule writes is not read again).
  * - `tone`: a tone mark (spacing ˊ ˋ ˈ ˉ ˇ ˆ ¨ or combining) means this level: extra-high, high, mid,
- *   low, extra-low (or 5 … 1, H M L). `unmarked` gives a vowel with no tone mark a level.
+ *   low, extra-low (or 5 … 1, H M L), or this contour: rising, falling, high-rising, low-rising,
+ *   rising-falling, or its tone letters or digits (˨˩˦, 214). `unmarked` gives a vowel with no tone
+ *   mark a level.
  * - `setting`: `lowercase` on|off (default on: IPA has no capitals), `aspiration` on|off (default:
  *   the engine's English rule), `accent-stress` on|off (default off: an acute or grave on a vowel left
  *   after the letter rules marks stress, as in Spanish qué, instead of a tone).
@@ -35,6 +37,25 @@ const LEVELS: Record<string, number> = {
   low: 2, l: 2, "2": 2, 저: 2,
   "extra-low": 1, "extra low": 1, xl: 1, "1": 1, 최저: 1,
 };
+
+/** the IPA chart's contour diacritics, by name */
+const CONTOURS: Record<string, string> = {
+  rising: "\u030C", falling: "\u0302", "high-rising": "\u1DC4", "high rising": "\u1DC4",
+  "low-rising": "\u1DC5", "low rising": "\u1DC5", "rising-falling": "\u1DC8", "rising falling": "\u1DC8",
+  상승: "\u030C", 하강: "\u0302",
+};
+const CHAO = ["", "˩", "˨", "˧", "˦", "˥"];
+
+/** a tone row's value as what replaces the mark: a level's or contour's diacritic, or tone letters
+ *  (from letters or Chao digits, 2 to 3 of them), written after the vowel like the mark was */
+function toneValue(to: string): string | null {
+  const t = to.trim().toLowerCase();
+  if (LEVELS[t] && t.length > 1 || ["h", "m", "l", "xh", "xl"].includes(t)) return LEVEL_MARK[LEVELS[t]];
+  if (CONTOURS[t]) return CONTOURS[t];
+  if (/^[˥˦˧˨˩]{1,3}$/u.test(t)) return t;
+  if (/^[1-5]{1,3}$/.test(t)) return t.length === 1 ? LEVEL_MARK[Number(t)] : [...t].map((d) => CHAO[Number(d)]).join("");
+  return LEVELS[t] ? LEVEL_MARK[LEVELS[t]] : null;
+}
 
 /** spacing tone letters and accents as people type them in a table, and the combining mark they stand for */
 const SPACING: Record<string, string> = {
@@ -161,13 +182,16 @@ export function parseRules(csv: string): Rules {
       if (!from) return void r.errors.push(`Line ${line}: a letter rule needs "from"`);
       r.letters.push([from.normalize("NFD"), to.normalize("NFD")]);
     } else if (kind === "tone") {
-      const level = LEVELS[to.toLowerCase()];
-      if (!level) return void r.errors.push(`Line ${line}: "${to}" is not a level (extra-high, high, mid, low, extra-low)`);
-      if (UNMARKED.has(from.toLowerCase())) r.unmarked = LEVEL_MARK[level];
-      else {
+      const value = toneValue(to);
+      if (!value) return void r.errors.push(`Line ${line}: "${to}" is not a tone (extra-high, high, mid, low, extra-low; rising, falling; or tone letters such as ˧˥ or 35)`);
+      if (UNMARKED.has(from.toLowerCase())) {
+        const level = LEVELS[to.trim().toLowerCase()];
+        if (!level) return void r.errors.push(`Line ${line}: a vowel with no mark takes a level, not "${to}"`);
+        r.unmarked = LEVEL_MARK[level];
+      } else {
         const mark = markOf(from);
         if (!mark) return void r.errors.push(`Line ${line}: "${from}" is not one tone mark`);
-        r.tones.set(mark, LEVEL_MARK[level]);
+        r.tones.set(mark, value);
       }
     } else if (kind === "language") {
       if (!from) return void r.errors.push(`Line ${line}: a language row needs its name in "from"`);
@@ -257,7 +281,7 @@ export interface RuleRow {
   note: string;
 }
 
-export const TONE_LEVELS = ["extra-high", "high", "mid", "low", "extra-low"] as const;
+export const TONE_LEVELS = ["extra-high", "high", "mid", "low", "extra-low", "rising", "falling", "high-rising", "low-rising", "rising-falling"] as const;
 export const SETTINGS = ["lowercase", "aspiration", "accent-stress"] as const;
 
 /** CSV → rows. A line the table can't show as a rule (an unknown type) becomes a comment holding it, so nothing is lost. */

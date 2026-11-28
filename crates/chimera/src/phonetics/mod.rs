@@ -75,6 +75,15 @@ pub struct Segment {
     /// stress and phrase intonation; an explicit `f0` wins. None: no tone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tone: Option<u8>,
+    /// a contour tone: the levels the vowel's pitch moves through, on `tone`'s scale (IPA tone
+    /// letters ˧˥, Chao digits ²¹⁴, or a contour diacritic: ǎ rising ˩˥, â falling ˥˩). `tone` is
+    /// then its first level. None: a level tone (or none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contour: Option<Vec<u8>>,
+    /// a step of the tone register before this vowel: -1 a downstep (IPA ꜜ), +1 an upstep (ꜛ). It
+    /// lasts to the end of the utterance, and steps add up. None: no step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub register: Option<i8>,
     /// a vowel said at this place on the vowel chart instead of its calibrated one: [height (0 close
     /// … 1 open), backness (0 front … 1 back), rounding (0 spread … 1 round)], in `vowel_data`'s
     /// coordinates. Its articulation blends the calibrated vowels nearest that place

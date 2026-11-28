@@ -116,7 +116,7 @@ describe("the table editor's rows", () => {
   test("each row says what is wrong with it; an empty row is not wrong yet", () => {
     expect(rowError({ type: "letter", from: "", to: "", note: "" })).toBeNull();
     expect(rowError({ type: "letter", from: "", to: "x", note: "" })).toBe('a letter rule needs "from"');
-    expect(rowError({ type: "tone", from: "ˈ", to: "medium", note: "" })).toMatch(/is not a level/);
+    expect(rowError({ type: "tone", from: "ˈ", to: "medium", note: "" })).toMatch(/is not a tone/);
     expect(rowError({ type: "tone", from: "ˈ", to: "mid", note: "" })).toBeNull();
     expect(parseRules(rowsToCsv([{ type: "letter", from: "", to: "", note: "" }])).errors).toEqual([]);
   });
@@ -159,5 +159,26 @@ describe("a language's inventory", () => {
   test("the charts leave the other rows alone", () => {
     const csv = setVowel(setConsonant(FEFE, "p", "allophone"), "ʉ", [0, 0.5, null]);
     expect(applyRules("Pάʔ", parseRules(csv))).toBe(applyRules("Pάʔ", parseRules(FEFE)));
+  });
+});
+
+describe("contour tones in the rules", () => {
+  test("a mark can mean a contour, by name, tone letters or Chao digits", () => {
+    const r = parseRules(["tone,ˇ,rising", "tone,ˆ,214", "tone,˜,˥˩"].join("\n"));
+    expect(r.errors).toEqual([]);
+    expect(applyRules("mǎ", r)).toBe("mǎ");
+    expect(applyRules("mâ", r)).toBe("ma˨˩˦");
+    expect(applyRules("mã", r)).toBe("ma˥˩");
+  });
+
+  test("the voice reads what they make: levels and contours on the right vowels", async () => {
+    await initEngine();
+    const { tokenizeIpa } = await import("../src/wasm/engine.ts");
+    const ipa = applyRules("mâ mǎ", parseRules(["tone,ˆ,falling", "tone,ˇ,35"].join("\n")));
+    expect(tokenizeIpa(ipa).filter((s) => s.contour).map((s) => s.contour)).toEqual([[5, 1], [3, 5]]);
+  });
+
+  test("an unmarked vowel takes a level only", () => {
+    expect(parseRules("tone,unmarked,rising").errors[0]).toMatch(/takes a level/);
   });
 });

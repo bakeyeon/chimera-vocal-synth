@@ -424,8 +424,8 @@ three of four comparisons.
   the note's pitch.
 - **Tones in speech:** Speak doesn't read Mandarin yet; the tones' contours and speech tuning come
   next, from #48, onto this front end.
-- **IPA tone letters** (`˥˩`, #52) don't write bends yet. Level-tone diacritics on a vowel do (next
-  section); contour tones (`ǎ`, `â`, `˥˩`) don't.
+- **Tones in IPA** are read in speech: level diacritics, contours, tone letters, downstep (the next
+  two sections). Sung, a note's pitch still wins.
 
 ## Level tones in IPA
 
@@ -438,6 +438,21 @@ or rise (which would overwrite the tone). An explicit `f0` wins, so singing is u
 The step is chosen, not measured: high and low, two levels, come out 3 semitones apart, which is
 the right size for two-tone languages' speech but should be tuned against a recording of the
 language being heard. A tone on a consonant (a syllabic nasal's `ǹ`) is not said and is reported.
+
+Contours, tone letters and register (`tests/tones.rs`):
+
+- **Tone letters** `˥ ˦ ˧ ˨ ˩` (levels 5 … 1), one to three (`ma˨˩˦`), and the superscript digits
+  written for them (`ma²¹⁴`, `ma⁵⁵`), go to the last vowel before them, coda or not (Wiktionary's
+  `ɕiɛ˥˩`); with no vowel before them they are reported. Alike letters are one level.
+- **Contour diacritics** as on the IPA chart: `ǎ` rising ˩˥, `â` falling ˥˩, `a᷄` high rising ˦˥,
+  `a᷅` low rising ˩˨, `a᷈` rising-falling ˧˦˧ (`Segment::contour`).
+- A contour is said as one pitch target per level over equal parts of the vowel, the last held on;
+  a diphthong's first part takes all but the last level. Rendered: ma˧˥ 108 → 125 Hz (male), 197 →
+  228 (female); ma˥˩ 127 → 96, 232 → 176.
+- **Downstep `ꜜ` and upstep `ꜛ`** before a vowel lower or raise every tone after it by
+  `REGISTER_STEP_SEMITONES` (2, chosen), and steps add up (`Segment::register`).
+- In Rules a tone row may give a contour: `rising`, `falling`, `high-rising`, `low-rising`,
+  `rising-falling`, tone letters or digits (`214`).
 
 The case that prompted it: a Fe'fe' (Bamileke) sentence, `sø̀wèn kàʔ lɛ sø̀nù mbí sø̀wèn`, and
 the pairs nú / nù, ní / nì. Before, `è` (one code point once NFC composes it) was an unknown symbol

@@ -311,6 +311,8 @@ pub struct TimedSegment<'a> {
     pub breathy: Option<bool>,
     pub glide: Option<f64>,
     pub tone: Option<u8>,
+    pub contour: Option<&'a [u8]>,
+    pub register: Option<i8>,
     pub vowel_at: Option<[f64; 3]>,
 }
 
@@ -340,6 +342,10 @@ struct Seg<'a> {
     glide: Option<f64>,
     /// a level tone: see `Segment::tone`
     tone: Option<u8>,
+    /// a contour tone's levels: see `Segment::contour`
+    contour: Option<&'a [u8]>,
+    /// a register step: see `Segment::register`
+    register: Option<i8>,
     /// a place on the vowel chart: see `Segment::vowel_at`
     vowel_at: Option<[f64; 3]>,
 }
@@ -443,6 +449,8 @@ pub fn plan_utterance(input: &[Segment], o: &PlanOptions) -> Plan {
             breathy: s.breathy,
             glide: s.glide,
             tone: s.tone,
+            contour: s.contour.as_deref(),
+            register: s.register,
             vowel_at: s.vowel_at,
         }
     });
@@ -473,10 +481,17 @@ pub fn plan_timed<'a>(input: impl Iterator<Item = TimedSegment<'a>>, o: &PlanOpt
             };
             for (i, p) in parts.iter().enumerate() {
                 let dur = base * shares.get(i).copied().unwrap_or(1.0);
-                segs.push(Seg { ipa: p, dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: i > 0, aspirated: None, vot: None, nasalized: s.nasalized, palatalized: None, breathy: s.breathy, glide: None, tone: s.tone, vowel_at: None });
+                // a contour spreads over the parts: the first takes all but the last level, the rest the last
+                let (tone, contour) = match s.contour {
+                    Some(c) if c.len() > 1 && i == 0 => (c.first().copied(), (c.len() > 2).then(|| &c[..c.len() - 1])),
+                    Some(c) if c.len() > 1 => (c.last().copied(), None),
+                    _ => (s.tone, None),
+                };
+                let register = if i == 0 { s.register } else { None };
+                segs.push(Seg { ipa: p, dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: i > 0, aspirated: None, vot: None, nasalized: s.nasalized, palatalized: None, breathy: s.breathy, glide: None, tone, contour, register, vowel_at: None });
             }
         } else {
-            segs.push(Seg { ipa: s.ipa, dur: s.dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: false, aspirated: s.aspirated, vot: s.vot, nasalized: s.nasalized, palatalized: s.palatalized, breathy: s.breathy, glide: s.glide, tone: s.tone, vowel_at: s.vowel_at });
+            segs.push(Seg { ipa: s.ipa, dur: s.dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: false, aspirated: s.aspirated, vot: s.vot, nasalized: s.nasalized, palatalized: s.palatalized, breathy: s.breathy, glide: s.glide, tone: s.tone, contour: s.contour, register: s.register, vowel_at: s.vowel_at });
         }
     }
     for s in segs.iter_mut() {
@@ -737,8 +752,11 @@ pub fn plan_timed<'a>(input: impl Iterator<Item = TimedSegment<'a>>, o: &PlanOpt
             nuclear = i as isize;
         }
     }
+    // downsteps and upsteps so far: each lowers or raises every later tone by a step
+    let mut register = 0i32;
     for (n, &i) in v_idx.iter().enumerate() {
         let s = &segs[i];
+        register += s.register.unwrap_or(0) as i32;
         let Span { t0, t1 } = times[i];
         // pitch holds through the consonants up to the next vowel (instead of sagging to the base)
         let hold = if n < v_idx.len() - 1 { js_max(t1, times[v_idx[n + 1]].t0 - 0.03) } else { t1 };
@@ -747,10 +765,24 @@ pub fn plan_timed<'a>(input: impl Iterator<Item = TimedSegment<'a>>, o: &PlanOpt
         if has_f0 {
             target = s.f0.unwrap();
         } else if let Some(level) = s.tone {
-            // a tone language: the tone sets the vowel's pitch, under the phrase's declination;
-            // no stress accent and no final fall or rise, which would overwrite the tone
+            // a tone language: the tone sets the vowel's pitch, under the phrase's declination and
+            // its register (down- and upsteps); no stress accent and no final fall or rise, which
+            // would overwrite the tone
             let decl = 1.0 - 0.1 * (t0 - o.t0) / total;
-            target = f0 * decl * tone_ratio(level);
+            let reg = crate::math::pow(2.0, register as f64 * REGISTER_STEP_SEMITONES / 12.0);
+            if let Some(levels) = s.contour.filter(|c| c.len() > 1) {
+                // a contour: the vowel's time in equal parts, one level each, the last held on
+                // into the consonants after it as a level tone is
+                let part = (t1 - t0) / levels.len() as f64;
+                let r = js_min(0.06, 0.5 * part);
+                for (k, l) in levels.iter().enumerate() {
+                    let a = t0 + part * k as f64;
+                    let b = if k + 1 == levels.len() { hold } else { a + part };
+                    gestures.push(Gesture::new(a, b, r, r, 1.0, one(ControlKey::F0, f0 * decl * reg * tone_ratio(*l))).label("pitch"));
+                }
+                continue;
+            }
+            target = f0 * decl * reg * tone_ratio(level);
         } else {
             let prog = (t0 - o.t0) / total;
             let decl = 1.0 - 0.1 * prog;
@@ -905,6 +937,10 @@ const DEFAULT_VOT: f64 = 0.05;
 /// 3 semitones apart. Chosen, not measured: two-tone languages' high and low tones lie a few
 /// semitones apart in speech, and the step is the one number to tune against a recording.
 pub const TONE_STEP_SEMITONES: f64 = 1.5;
+
+/// How far a downstep lowers (an upstep raises) every tone after it (semitones). Chosen, not
+/// measured: a little more than a level step, so a downstepped high stays above a low.
+pub const REGISTER_STEP_SEMITONES: f64 = 2.0;
 
 /// A level tone's pitch relative to the voice's (mid, 3, is the voice's own pitch).
 pub fn tone_ratio(level: u8) -> f64 {

@@ -121,3 +121,86 @@ fn the_voice_says_the_tones() {
         assert!((apart - 2.0 * TONE_STEP_SEMITONES).abs() < 1.0, "{name}: {apart:.2} st");
     }
 }
+
+// ---- contours, tone letters, Chao digits, downstep
+
+fn levels(ipa: &str) -> Vec<(String, Option<u8>, Option<Vec<u8>>, Option<i8>)> {
+    tokenize_ipa(ipa).into_iter().filter(|s| s.tone.is_some() || s.register.is_some()).map(|s| (s.ipa, s.tone, s.contour, s.register)).collect()
+}
+
+#[test]
+fn tone_letters_and_chao_digits_go_to_the_vowel_before_them() {
+    // Wiktionary writes Mandarin's falling tone after the syllable, coda and all: ɕiɛ˥˩, tʂʊŋ˥
+    assert_eq!(levels("ɕiɛ˥˩"), [("ɛ".into(), Some(5), Some(vec![5, 1]), None)]);
+    assert_eq!(levels("tʂʊŋ˥"), [("ʊ".into(), Some(5), None, None)]);
+    // a dipping tone, three letters; the same in digits; a level tone written twice is one level
+    assert_eq!(levels("ma˨˩˦")[0].2, Some(vec![2, 1, 4]));
+    assert_eq!(levels("ma²¹⁴")[0].2, Some(vec![2, 1, 4]));
+    assert_eq!(levels("ma⁵⁵"), [("a".into(), Some(5), None, None)]);
+}
+
+#[test]
+fn contour_diacritics_are_the_ipa_charts() {
+    assert_eq!(levels("mǎ")[0].2, Some(vec![1, 5]));
+    assert_eq!(levels("mâ")[0].2, Some(vec![5, 1]));
+    assert_eq!(levels("ma\u{1DC4}")[0].2, Some(vec![4, 5]));
+    assert_eq!(levels("ma\u{1DC8}")[0].2, Some(vec![3, 4, 3]));
+    assert!(skipped_ipa("mǎ mâ ma\u{1DC4} ma\u{1DC5} ma\u{1DC8} ma˧˥ ma³⁵").is_empty());
+}
+
+#[test]
+fn downsteps_add_up_on_the_vowels_after_them() {
+    assert_eq!(levels("bá ꜜbá ꜜꜜbá ꜛbá").iter().map(|l| l.3).collect::<Vec<_>>(), [None, Some(-1), Some(-2), Some(1)]);
+    // in the plan: each downstepped high lower than the one before, all still above the voice's pitch
+    let p = pitch_targets(&plan(&tokenize_ipa("bá ꜜbá ꜜbá"), 120.0));
+    assert_eq!(p.len(), 3, "{p:?}");
+    assert!(p[0] > p[1] && p[1] > p[2], "{p:?}");
+    // a downstepped high is still above a low said at the same point
+    let low = pitch_targets(&plan(&tokenize_ipa("bá ꜜbá bà"), 120.0));
+    assert!(low[1] > low[2], "{low:?}");
+}
+
+#[test]
+fn a_contour_is_planned_as_pitch_targets_through_the_vowel() {
+    let rising = pitch_targets(&plan(&tokenize_ipa("ma˧˥"), 120.0));
+    let falling = pitch_targets(&plan(&tokenize_ipa("ma˥˩"), 120.0));
+    let dipping = pitch_targets(&plan(&tokenize_ipa("ma˨˩˦"), 120.0));
+    assert_eq!((rising.len(), falling.len(), dipping.len()), (2, 2, 3));
+    assert!(rising[1] > rising[0] && falling[1] < falling[0], "{rising:?} {falling:?}");
+    assert!(dipping[1] < dipping[0] && dipping[2] > dipping[0], "{dipping:?}");
+    // a diphthong spreads it over its parts: taɪ˧˥ rises from a to ɪ
+    let d = pitch_targets(&plan(&tokenize_ipa("taɪ˧˥"), 120.0));
+    assert!(d.len() == 2 && d[1] > d[0], "{d:?}");
+}
+
+/// Contours, heard: a rising tone's pitch ends higher than it starts, a falling one's lower.
+#[test]
+fn the_voice_says_contours() {
+    const FS: f64 = 48000.0;
+    let f0_at = |ipa: &str, body: HumanBody, name: &str, f0: f64| -> (f64, f64) {
+        let mut v = HumanVoice::new(FS, body, 2);
+        v.set_source(&SourcePatch::f0(f0));
+        let plan = plan_utterance(&tokenize_ipa(ipa), &PlanOptions { body: name.into(), t0: 0.05, f0: Some(f0), ..Default::default() });
+        v.schedule(&plan.gestures);
+        let mut out = vec![0.0f32; (FS * (plan.end + 0.3)).round() as usize];
+        for c in out.chunks_mut(128) {
+            v.render(c);
+        }
+        let a = plan.segments.iter().find(|s| s.ipa == "a").expect("the vowel");
+        let at = |u: f64| {
+            let i = ((a.t0 + u * (a.t1 - a.t0)) * FS) as usize;
+            // 25 ms and a looser threshold: inside a gliding pitch a longer window is aperiodic
+            // enough (0.26 in the male fall) for YIN's default 0.15 to call it unvoiced
+            let frame: Vec<f64> = out[i - 600..i + 600].iter().map(|x| *x as f64).collect();
+            yin_pitch(&frame, FS, YinOpts { min_f0: Some(60.0), max_f0: Some(500.0), threshold: Some(0.4) }).f0
+        };
+        (at(0.2), at(0.85))
+    };
+    for (body, name, f0) in [(BODY_MALE, "male", 112.0), (BODY_FEMALE, "female", 205.0)] {
+        let (r0, r1) = f0_at("ma˧˥", body, name, f0);
+        let (f0s, f1) = f0_at("ma˥˩", body, name, f0);
+        println!("{name}: ma˧˥ {r0:.0} -> {r1:.0} Hz, ma˥˩ {f0s:.0} -> {f1:.0} Hz");
+        assert!([r0, r1, f0s, f1].iter().all(|f| *f > 0.0), "{name}: unvoiced: {r0} {r1} {f0s} {f1}");
+        assert!(r1 > r0 * 1.05 && f1 < f0s / 1.05, "{name}: rising {r0} {r1}, falling {f0s} {f1}");
+    }
+}

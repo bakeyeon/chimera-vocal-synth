@@ -24,6 +24,41 @@ const TONE_MARKS: [(char, u8); 5] = [('\u{30B}', 5), ('\u{301}', 4), ('\u{304}',
 fn tone_of(c: char) -> Option<u8> {
     TONE_MARKS.iter().find(|(m, _)| *m == c).map(|(_, l)| *l)
 }
+
+/// the contour diacritics on a vowel and the levels they mean, as the IPA chart gives them: caron
+/// rising ˩˥, circumflex falling ˥˩, high rising ˦˥, low rising ˩˨, rising-falling ˧˦˧
+const CONTOUR_MARKS: [(char, &[u8]); 5] = [('\u{30C}', &[1, 5]), ('\u{302}', &[5, 1]), ('\u{1DC4}', &[4, 5]), ('\u{1DC5}', &[1, 2]), ('\u{1DC8}', &[3, 4, 3])];
+
+fn contour_of(c: char) -> Option<&'static [u8]> {
+    CONTOUR_MARKS.iter().find(|(m, _)| *m == c).map(|(_, l)| *l)
+}
+
+/// Chao's tone letters ˥ … ˩, and the superscript digits written for them (ma⁵⁵, ma²¹⁴): levels 5 … 1
+fn tone_letter(c: char) -> Option<u8> {
+    match c {
+        '˥' | '⁵' => Some(5),
+        '˦' | '⁴' => Some(4),
+        '˧' | '³' => Some(3),
+        '˨' | '²' => Some(2),
+        '˩' | '¹' => Some(1),
+        _ => None,
+    }
+}
+
+/// downstep and upstep: the tone register steps down or up from the next vowel on
+const DOWNSTEP: char = 'ꜜ';
+const UPSTEP: char = 'ꜛ';
+
+/// a combining mark the tokenizer looks at after a letter (the two combining blocks)
+fn is_combining(c: char) -> bool {
+    ('\u{300}'..='\u{36F}').contains(&c) || ('\u{1DC0}'..='\u{1DFF}').contains(&c)
+}
+
+/// set a vowel's tone from levels: one level (or all alike) a level tone, more a contour
+fn set_levels(seg: &mut Segment, levels: &[u8]) {
+    seg.tone = levels.first().copied();
+    seg.contour = (levels.len() > 1 && levels.iter().any(|l| *l != levels[0])).then(|| levels.to_vec());
+}
 /// NFC composes these vowels with their mark into one code point; the tokenizer reads them as the
 /// vowel and the mark (those that don't compose, like ɛ̃, arrive as two)
 const PRECOMPOSED: [(&str, &str); 7] = [("ã", "a\u{303}"), ("õ", "o\u{303}"), ("ẽ", "e\u{303}"), ("ĩ", "i\u{303}"), ("ũ", "u\u{303}"), ("ỹ", "y\u{303}"), ("ṳ", "u\u{324}")];
@@ -173,6 +208,8 @@ fn tokenize(input: &str, gaps: &mut Gaps) -> Vec<Segment> {
     let s: Vec<char> = s.chars().collect();
     let mut out: Vec<Segment> = Vec::new();
     let mut stress = 0u8;
+    // a downstep or upstep waiting for the next vowel
+    let mut register = 0i8;
     let mut i = 0;
     let known = known();
     while i < s.len() {
@@ -185,6 +222,27 @@ fn tokenize(input: &str, gaps: &mut Gaps) -> Vec<Segment> {
         if ch == 'ˌ' {
             stress = 2;
             i += 1;
+            continue;
+        }
+        if ch == DOWNSTEP || ch == UPSTEP {
+            register += if ch == DOWNSTEP { -1 } else { 1 };
+            i += 1;
+            continue;
+        }
+        // tone letters (or Chao digits): the levels of the syllable's vowel, written after it, often
+        // after its coda as well (Wiktionary's ɕiɛ˥˩): they go to the last vowel before them
+        if tone_letter(ch).is_some() {
+            let mut levels = Vec::new();
+            while i < s.len()
+                && let Some(l) = tone_letter(s[i])
+            {
+                levels.push(l);
+                i += 1;
+            }
+            match out.iter_mut().rev().take_while(|g| g.ipa != "_").find(|g| is_vowel_token(&g.ipa)) {
+                Some(v) => set_levels(v, &levels),
+                None => add(&mut gaps.unknown, levels.iter().map(|l| ['˩', '˨', '˧', '˦', '˥'][*l as usize - 1]).collect()),
+            }
             continue;
         }
         if ch == ' ' || ch == '.' || ch == '|' || ch == ',' {
@@ -238,10 +296,11 @@ fn tokenize(input: &str, gaps: &mut Gaps) -> Vec<Segment> {
             continue;
         }
         // a vowel mark after the length mark instead of the vowel (ɛː̃)
-        if (ch == NASALIZED || ch == BREATHY || tone_of(ch).is_some()) && i > 0 && (s[i - 1] == 'ː' || s[i - 1] == ':') {
+        if (ch == NASALIZED || ch == BREATHY || tone_of(ch).is_some() || contour_of(ch).is_some()) && i > 0 && (s[i - 1] == 'ː' || s[i - 1] == ':') {
             match out.last_mut().filter(|l| is_vowel_token(&l.ipa)) {
                 Some(last) if ch == NASALIZED => last.nasalized = Some(true),
                 Some(last) if ch == BREATHY => last.breathy = Some(true),
+                Some(last) if contour_of(ch).is_some() => set_levels(last, contour_of(ch).unwrap()),
                 Some(last) => last.tone = tone_of(ch),
                 None => gaps.ignore(out.last(), ch),
             }
@@ -275,11 +334,12 @@ fn tokenize(input: &str, gaps: &mut Gaps) -> Vec<Segment> {
         // combining diacritics: the tilde and the diaeresis below on a vowel are read, the rest we
         // do not model
         let marks_from = i;
-        let (mut nasalized, mut breathy, mut tone) = (false, false, None);
-        while i < s.len() && ('\u{300}'..='\u{36F}').contains(&s[i]) {
+        let (mut nasalized, mut breathy, mut tone, mut contour) = (false, false, None, None);
+        while i < s.len() && is_combining(s[i]) {
             nasalized |= s[i] == NASALIZED;
             breathy |= s[i] == BREATHY;
             tone = tone_of(s[i]).or(tone);
+            contour = contour_of(s[i]).or(contour);
             i += 1;
         }
         if !known.contains(tok.as_str()) {
@@ -292,14 +352,22 @@ fn tokenize(input: &str, gaps: &mut Gaps) -> Vec<Segment> {
         let is_v = is_vowel_token(&tok);
         // what is left unread: any mark but a tilde or diaeresis below on a vowel, and the
         // syllabic and non-syllabic marks on any letter (never reported)
-        let unread: String = s[marks_from..i].iter().copied().filter(|c| !(is_v && (*c == NASALIZED || *c == BREATHY || tone_of(*c).is_some())) && *c != NONSYLLABIC && *c != SYLLABIC).collect();
+        let unread: String = s[marks_from..i].iter().copied().filter(|c| !(is_v && (*c == NASALIZED || *c == BREATHY || tone_of(*c).is_some() || contour_of(*c).is_some())) && *c != NONSYLLABIC && *c != SYLLABIC).collect();
         if !unread.is_empty() {
             add(&mut gaps.marked, format!("{tok}{unread}"));
         }
-        out.push(Segment { ipa: tok, stress: Some(if is_v { stress } else { 0 }), nasalized: (is_v && nasalized).then_some(true), breathy: (is_v && breathy).then_some(true), tone: tone.filter(|_| is_v), ..Default::default() });
+        let mut seg = Segment { ipa: tok, stress: Some(if is_v { stress } else { 0 }), nasalized: (is_v && nasalized).then_some(true), breathy: (is_v && breathy).then_some(true), tone: tone.filter(|_| is_v), ..Default::default() };
         if is_v {
+            if let Some(c) = contour {
+                set_levels(&mut seg, c);
+            }
+            if register != 0 {
+                seg.register = Some(register);
+                register = 0;
+            }
             stress = 0;
         }
+        out.push(seg);
     }
     out
 }
@@ -318,7 +386,7 @@ fn is_vowel_token(tok: &str) -> bool {
 /// letters that do not compose (`ø̀`, `ɛ́`) arrive as two code points already.
 fn split_toned(s: &str) -> String {
     static SPLIT: OnceLock<HashMap<char, (char, char)>> = OnceLock::new();
-    let split = SPLIT.get_or_init(|| nfc_tables().comp.iter().filter(|((_, mark), _)| tone_of(*mark).is_some()).map(|(&pair, &c)| (c, pair)).collect());
+    let split = SPLIT.get_or_init(|| nfc_tables().comp.iter().filter(|((_, mark), _)| tone_of(*mark).is_some() || contour_of(*mark).is_some()).map(|(&pair, &c)| (c, pair)).collect());
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         match split.get(&c) {

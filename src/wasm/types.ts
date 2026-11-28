@@ -177,6 +177,10 @@ export interface Segment {
   length?: number;
   /** a vowel's level tone, 5 extra-high … 1 extra-low (IPA double acute, acute, macron, grave, double grave) */
   tone?: number;
+  /** a contour tone's levels, 5 … 1 (tone letters ˧˥, digits ²¹⁴, ǎ rising, â falling) */
+  contour?: number[];
+  /** a register step before this vowel: -1 a downstep (ꜜ), +1 an upstep (ꜛ) */
+  register?: number;
   /** a vowel said at this place on the vowel chart: [height 0 close … 1 open, backness 0 front … 1 back, rounding 0 … 1] */
   vowelAt?: [number, number, number];
 }

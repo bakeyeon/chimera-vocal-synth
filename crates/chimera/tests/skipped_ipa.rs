@@ -20,12 +20,12 @@ fn empty_and_all_known_input_report_nothing() {
 
 #[test]
 fn unknown_symbols_are_reported_the_owners_example() {
-    // tone letters are not read, and ɕ is not in the inventory yet (when it is, it drops out of
-    // this list by itself, so the expectation asks the function about ɕ alone)
+    // the owner's paste is said whole now: ɕ is in the inventory and tone letters are read (the
+    // falling ˥˩ on the vowel before them); a click is still unknown
     let r = skipped_ipa("ɕiɛ˥˩ɕiɛ");
-    let mut want = skipped_ipa("ɕ").unknown;
-    want.extend(strs(&["˥", "˩"]));
-    assert_eq!(r.unknown, want);
+    assert!(r.is_empty(), "{r:?}");
+    let r = skipped_ipa("ɕiɛǃɕiɛ");
+    assert_eq!(r.unknown, strs(&["ǃ"]));
     assert!(r.no_sound.is_empty() && r.ignored_marks.is_empty(), "{r:?}");
     // a capital, a digit, a click, a typo
     assert_eq!(skipped_ipa("Ab2ǃ").unknown, strs(&["A", "2", "ǃ"]));
@@ -34,11 +34,11 @@ fn unknown_symbols_are_reported_the_owners_example() {
 #[test]
 fn transcription_delimiters_are_structure() {
     // what people paste from Wiktionary: /phonemic/ and [phonetic]; only the real gaps are named
-    let bare = skipped_ipa("ɕiɛ˥˩");
-    assert!(bare.unknown.iter().any(|s| s == "˥") && bare.unknown.iter().any(|s| s == "˩"));
+    let bare = skipped_ipa("ɕiɛǃ");
+    assert_eq!(bare.unknown, strs(&["ǃ"]));
     assert_eq!(skipped_ipa("/ɕiɛ/"), skipped_ipa("ɕiɛ"));
-    assert_eq!(skipped_ipa("[ɕiɛ˥˩]"), bare);
-    assert_eq!(skipped_ipa("/ɕiɛ˥˩/ [ɕiɛ˥˩]"), bare);
+    assert_eq!(skipped_ipa("[ɕiɛǃ]"), bare);
+    assert_eq!(skipped_ipa("/ɕiɛǃ/ [ɕiɛ˥˩ǃ]"), bare);
     // anything else stays as it was: parentheses and the like are reported
     assert_eq!(skipped_ipa("/a(b)/").unknown, strs(&["(", ")"]));
     assert!(skipped_ipa("/ˈhɛlo/ [ˈhɛlo]").is_empty());
@@ -46,7 +46,10 @@ fn transcription_delimiters_are_structure() {
 
 #[test]
 fn order_is_input_order_and_each_item_once() {
-    assert_eq!(skipped_ipa("˩a˥˩˥a˩").unknown, strs(&["˩", "˥"]));
+    assert_eq!(skipped_ipa("ʘaǃʘaǃ").unknown, strs(&["ʘ", "ǃ"]));
+    // tone letters with no vowel before them to sit on are reported, as the run written
+    assert_eq!(skipped_ipa("˩a˥˩˥a˩ ˥˧").unknown, strs(&["˩"]));
+    assert_eq!(skipped_ipa("n˥˧").unknown, strs(&["˥˧"]));
     let r = skipped_ipa("n̥ n̥ a n̥ aʲ aʲ");
     assert_eq!(r.ignored_marks, strs(&["n̥", "aʲ"]));
 }
@@ -149,8 +152,8 @@ fn no_sound_is_derived_not_listed() {
 
 #[test]
 fn warnings_make_one_line_per_kind() {
-    let r = skipped_ipa("ɕa˥ n̥");
-    assert_eq!(r.warnings(), ["not said: ˥", "mark ignored: n̥"]);
+    let r = skipped_ipa("ɕaǃ n̥");
+    assert_eq!(r.warnings(), ["not said: ǃ", "mark ignored: n̥"]);
     assert!(skipped_ipa("ʏ").warnings().is_empty());
     let no_sound = SkippedIpa { no_sound: vec!["x".into()], ..Default::default() };
     assert_eq!(no_sound.warnings(), ["no sound yet: x"]);

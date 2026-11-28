@@ -82,8 +82,20 @@ export function ipaToPhrases(text: string): Phrase[] {
 /** a level tone's IPA diacritic (Segment.tone, 5 … 1), written back after its vowel */
 const TONE_MARK: Record<number, string> = { 5: "̋", 4: "́", 3: "̄", 2: "̀", 1: "̏" };
 
+/** Chao's tone letters, level 1 … 5 */
+const TONE_LETTER = ["", "˩", "˨", "˧", "˦", "˥"];
+
+/** a vowel's tone as written back: a contour in tone letters after it, a level tone as its diacritic */
+function toneText(s: Segment): string {
+  if (s.contour && s.contour.length > 1) return s.contour.map((l) => TONE_LETTER[l] ?? "").join("");
+  return s.tone ? TONE_MARK[s.tone] ?? "" : "";
+}
+
+/** a downstep or upstep, written before its vowel */
+const registerText = (s: Segment) => (s.register ? (s.register < 0 ? "ꜜ" : "ꜛ").repeat(Math.abs(s.register)) : "");
+
 export function transcribe(phrases: { segments: Segment[]; intonation?: string }[]): string {
-  return phrases.map((p) => p.segments.map((s) => (s.stress === 1 ? "ˈ" : s.stress === 2 ? "ˌ" : "") + s.ipa + (s.tone ? TONE_MARK[s.tone] ?? "" : "") + (s.wordEnd ? " " : "")).join("").trim() + (p.intonation === "question" ? "?" : "")).join(" | ");
+  return phrases.map((p) => p.segments.map((s) => registerText(s) + (s.stress === 1 ? "ˈ" : s.stress === 2 ? "ˌ" : "") + s.ipa + toneText(s) + (s.wordEnd ? " " : "")).join("").trim() + (p.intonation === "question" ? "?" : "")).join(" | ");
 }
 
 export function speakPhrases(phrases: { segments: Segment[]; intonation?: "statement" | "question" | "flat"; pause?: number; words?: string[] }[], o: { body: BodyMix; rate: number; f0: number; englishSpeech?: boolean }): SpokenPlan {
