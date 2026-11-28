@@ -281,6 +281,7 @@ pub struct TimedSegment<'a> {
     pub palatalized: Option<bool>,
     pub breathy: Option<bool>,
     pub glide: Option<f64>,
+    pub tone: Option<u8>,
 }
 
 /// What [`plan_timed`] returns besides the gestures.
@@ -307,6 +308,8 @@ struct Seg<'a> {
     breathy: Option<bool>,
     /// a glide off the vowel before it, reached over this long (s): see `Segment::glide`
     glide: Option<f64>,
+    /// a level tone: see `Segment::tone`
+    tone: Option<u8>,
 }
 
 /// glottal abduction of breathy voice: /ɦ/'s, a gap the folds still vibrate across
@@ -407,6 +410,7 @@ pub fn plan_utterance(input: &[Segment], o: &PlanOptions) -> Plan {
             palatalized: s.palatalized,
             breathy: s.breathy,
             glide: s.glide,
+            tone: s.tone,
         }
     });
     let mut gestures = Vec::new();
@@ -436,10 +440,10 @@ pub fn plan_timed<'a>(input: impl Iterator<Item = TimedSegment<'a>>, o: &PlanOpt
             };
             for (i, p) in parts.iter().enumerate() {
                 let dur = base * shares.get(i).copied().unwrap_or(1.0);
-                segs.push(Seg { ipa: p, dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: i > 0, aspirated: None, vot: None, nasalized: s.nasalized, palatalized: None, breathy: s.breathy, glide: None });
+                segs.push(Seg { ipa: p, dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: i > 0, aspirated: None, vot: None, nasalized: s.nasalized, palatalized: None, breathy: s.breathy, glide: None, tone: s.tone });
             }
         } else {
-            segs.push(Seg { ipa: s.ipa, dur: s.dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: false, aspirated: s.aspirated, vot: s.vot, nasalized: s.nasalized, palatalized: s.palatalized, breathy: s.breathy, glide: s.glide });
+            segs.push(Seg { ipa: s.ipa, dur: s.dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: false, aspirated: s.aspirated, vot: s.vot, nasalized: s.nasalized, palatalized: s.palatalized, breathy: s.breathy, glide: s.glide, tone: s.tone });
         }
     }
     for s in segs.iter_mut() {
@@ -709,6 +713,11 @@ pub fn plan_timed<'a>(input: impl Iterator<Item = TimedSegment<'a>>, o: &PlanOpt
         let has_f0 = truthy(s.f0);
         if has_f0 {
             target = s.f0.unwrap();
+        } else if let Some(level) = s.tone {
+            // a tone language: the tone sets the vowel's pitch, under the phrase's declination;
+            // no stress accent and no final fall or rise, which would overwrite the tone
+            let decl = 1.0 - 0.1 * (t0 - o.t0) / total;
+            target = f0 * decl * tone_ratio(level);
         } else {
             let prog = (t0 - o.t0) / total;
             let decl = 1.0 - 0.1 * prog;
@@ -858,6 +867,16 @@ fn place_rank(place: &str) -> Option<u8> {
 const PLACED_CLOSURE_DELAY: f64 = 0.025;
 /// An aspirated stop's voice onset time when its front end doesn't say (English's), in seconds.
 const DEFAULT_VOT: f64 = 0.05;
+
+/// How far apart two neighbouring tone levels are said (semitones): high and low, two steps, are
+/// 3 semitones apart. Chosen, not measured: two-tone languages' high and low tones lie a few
+/// semitones apart in speech, and the step is the one number to tune against a recording.
+pub const TONE_STEP_SEMITONES: f64 = 1.5;
+
+/// A level tone's pitch relative to the voice's (mid, 3, is the voice's own pitch).
+pub fn tone_ratio(level: u8) -> f64 {
+    crate::math::pow(2.0, (level as f64 - 3.0) * TONE_STEP_SEMITONES / 12.0)
+}
 
 /// Whether stop `i` closes behind the closure of the stop before it, with its own articulators
 /// already set by the consonant before that one (/t/ in /ɹpt/: the tip is up for the /ɹ/ and

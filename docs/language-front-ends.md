@@ -424,4 +424,21 @@ three of four comparisons.
   the note's pitch.
 - **Tones in speech:** Speak doesn't read Mandarin yet; the tones' contours and speech tuning come
   next, from #48, onto this front end.
-- **IPA tone letters** (`˥˩`, #52) don't write bends yet.
+- **IPA tone letters** (`˥˩`, #52) don't write bends yet. Level-tone diacritics on a vowel do (next
+  section); contour tones (`ǎ`, `â`, `˥˩`) don't.
+
+## Level tones in IPA
+
+Speak's IPA reads the five level-tone diacritics on a vowel: double acute `a̋` (5, extra-high),
+acute `á` (4, high), macron `ā` (3, mid), grave `à` (2, low) and double grave `ȁ` (1, extra-low),
+Chao's scale (`Segment::tone`). A toned vowel is said `TONE_STEP_SEMITONES` (1.5) per level above
+or below the voice's pitch, under the phrase's declination and with no stress accent or final fall
+or rise (which would overwrite the tone). An explicit `f0` wins, so singing is unchanged.
+
+The step is chosen, not measured: high and low, two levels, come out 3 semitones apart, which is
+the right size for two-tone languages' speech but should be tuned against a recording of the
+language being heard. A tone on a consonant (a syllabic nasal's `ǹ`) is not said and is reported.
+
+The case that prompted it: a Fe'fe' (Bamileke) sentence, `sø̀wèn kàʔ lɛ sø̀nù mbí sø̀wèn`, and
+the pairs nú / nù, ní / nì. Before, `è` (one code point once NFC composes it) was an unknown symbol
+and the vowel was dropped. `tests/tones.rs` keeps it, and measures the rendered pair.

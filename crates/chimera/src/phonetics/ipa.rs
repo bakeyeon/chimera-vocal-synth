@@ -17,6 +17,13 @@ const BREATHY: char = '\u{324}';
 /// `bʌtn̩`): in most dictionary IPA, and the voice says the sound they mark, so they are never reported
 const NONSYLLABIC: char = '\u{32F}';
 const SYLLABIC: char = '\u{329}';
+/// the level-tone diacritics on a vowel and their level on Chao's scale (see `Segment::tone`):
+/// double acute, acute, macron, grave, double grave
+const TONE_MARKS: [(char, u8); 5] = [('\u{30B}', 5), ('\u{301}', 4), ('\u{304}', 3), ('\u{300}', 2), ('\u{30F}', 1)];
+
+fn tone_of(c: char) -> Option<u8> {
+    TONE_MARKS.iter().find(|(m, _)| *m == c).map(|(_, l)| *l)
+}
 /// NFC composes these vowels with their mark into one code point; the tokenizer reads them as the
 /// vowel and the mark (those that don't compose, like ɛ̃, arrive as two)
 const PRECOMPOSED: [(&str, &str); 7] = [("ã", "a\u{303}"), ("õ", "o\u{303}"), ("ẽ", "e\u{303}"), ("ĩ", "i\u{303}"), ("ũ", "u\u{303}"), ("ỹ", "y\u{303}"), ("ṳ", "u\u{324}")];
@@ -161,6 +168,7 @@ fn tokenize(input: &str, gaps: &mut Gaps) -> Vec<Segment> {
     for (a, b) in PRECOMPOSED {
         s = s.replace(a, b);
     }
+    s = split_toned(&s);
     s = s.replace(['\u{35C}', '\u{361}'], ""); // tie bars
     let s: Vec<char> = s.chars().collect();
     let mut out: Vec<Segment> = Vec::new();
@@ -216,10 +224,11 @@ fn tokenize(input: &str, gaps: &mut Gaps) -> Vec<Segment> {
             continue;
         }
         // a vowel mark after the length mark instead of the vowel (ɛː̃)
-        if (ch == NASALIZED || ch == BREATHY) && i > 0 && (s[i - 1] == 'ː' || s[i - 1] == ':') {
+        if (ch == NASALIZED || ch == BREATHY || tone_of(ch).is_some()) && i > 0 && (s[i - 1] == 'ː' || s[i - 1] == ':') {
             match out.last_mut().filter(|l| is_vowel_token(&l.ipa)) {
                 Some(last) if ch == NASALIZED => last.nasalized = Some(true),
-                Some(last) => last.breathy = Some(true),
+                Some(last) if ch == BREATHY => last.breathy = Some(true),
+                Some(last) => last.tone = tone_of(ch),
                 None => gaps.ignore(out.last(), ch),
             }
             i += 1;
@@ -252,10 +261,11 @@ fn tokenize(input: &str, gaps: &mut Gaps) -> Vec<Segment> {
         // combining diacritics: the tilde and the diaeresis below on a vowel are read, the rest we
         // do not model
         let marks_from = i;
-        let (mut nasalized, mut breathy) = (false, false);
+        let (mut nasalized, mut breathy, mut tone) = (false, false, None);
         while i < s.len() && ('\u{300}'..='\u{36F}').contains(&s[i]) {
             nasalized |= s[i] == NASALIZED;
             breathy |= s[i] == BREATHY;
+            tone = tone_of(s[i]).or(tone);
             i += 1;
         }
         if !known.contains(tok.as_str()) {
@@ -268,11 +278,11 @@ fn tokenize(input: &str, gaps: &mut Gaps) -> Vec<Segment> {
         let is_v = is_vowel_token(&tok);
         // what is left unread: any mark but a tilde or diaeresis below on a vowel, and the
         // syllabic and non-syllabic marks on any letter (never reported)
-        let unread: String = s[marks_from..i].iter().copied().filter(|c| !(is_v && (*c == NASALIZED || *c == BREATHY)) && *c != NONSYLLABIC && *c != SYLLABIC).collect();
+        let unread: String = s[marks_from..i].iter().copied().filter(|c| !(is_v && (*c == NASALIZED || *c == BREATHY || tone_of(*c).is_some())) && *c != NONSYLLABIC && *c != SYLLABIC).collect();
         if !unread.is_empty() {
             add(&mut gaps.marked, format!("{tok}{unread}"));
         }
-        out.push(Segment { ipa: tok, stress: Some(if is_v { stress } else { 0 }), nasalized: (is_v && nasalized).then_some(true), breathy: (is_v && breathy).then_some(true), ..Default::default() });
+        out.push(Segment { ipa: tok, stress: Some(if is_v { stress } else { 0 }), nasalized: (is_v && nasalized).then_some(true), breathy: (is_v && breathy).then_some(true), tone: tone.filter(|_| is_v), ..Default::default() });
         if is_v {
             stress = 0;
         }
@@ -286,6 +296,26 @@ fn consonant(ipa: &str) -> Option<&'static PhonemeDef> {
 
 fn is_vowel_token(tok: &str) -> bool {
     tok.chars().next().is_some_and(|c| VOWEL_CHARS.contains(c)) && !super::inventory::consonant_symbols().contains(&tok)
+}
+
+/// NFC composes a vowel letter and a tone mark into one code point (`è` U+00E8, `ú` U+00FA), which
+/// the tokenizer does not know: split those back into the letter and the mark, so the vowel is read
+/// with its tone. Only tone marks are split, and only what NFC itself composes (its table, reversed);
+/// letters that do not compose (`ø̀`, `ɛ́`) arrive as two code points already.
+fn split_toned(s: &str) -> String {
+    static SPLIT: OnceLock<HashMap<char, (char, char)>> = OnceLock::new();
+    let split = SPLIT.get_or_init(|| nfc_tables().comp.iter().filter(|((_, mark), _)| tone_of(*mark).is_some()).map(|(&pair, &c)| (c, pair)).collect());
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match split.get(&c) {
+            Some(&(base, mark)) => {
+                out.push(base);
+                out.push(mark);
+            }
+            None => out.push(c),
+        }
+    }
+    out
 }
 
 fn starts_with_at(s: &[char], i: usize, m: &str) -> bool {

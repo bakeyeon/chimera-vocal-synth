@@ -175,6 +175,8 @@ export interface Segment {
   glide?: number;
   /** a long sound: this many times the duration rules' length (Turkish's vowel before ğ) */
   length?: number;
+  /** a vowel's level tone, 5 extra-high … 1 extra-low (IPA double acute, acute, macron, grave, double grave) */
+  tone?: number;
 }
 
 /** What the engine will not say as written in a piece of IPA text (see `skippedIpa`). */

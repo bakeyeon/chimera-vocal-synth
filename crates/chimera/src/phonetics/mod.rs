@@ -69,6 +69,12 @@ pub struct Segment {
     /// before ğ, "dağ" [daː]); None: as they give. An explicit `dur` wins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub length: Option<f64>,
+    /// a vowel's level tone, on the scale of Chao's tone letters: 5 extra-high, 4 high, 3 mid,
+    /// 2 low, 1 extra-low (IPA combining double acute, acute, macron, grave, double grave). In
+    /// speech the vowel is said that many steps above or below the voice's pitch, in place of
+    /// stress and phrase intonation; an explicit `f0` wins. None: no tone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tone: Option<u8>,
 }
 
 impl Segment {
