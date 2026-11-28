@@ -442,3 +442,33 @@ language being heard. A tone on a consonant (a syllabic nasal's `ǹ`) is not sai
 The case that prompted it: a Fe'fe' (Bamileke) sentence, `sø̀wèn kàʔ lɛ sø̀nù mbí sø̀wèn`, and
 the pairs nú / nù, ní / nì. Before, `è` (one code point once NFC composes it) was an unknown symbol
 and the vowel was dropped. `tests/tones.rs` keeps it, and measures the rendered pair.
+
+## Reading rules and lengths in Speak
+
+**Rules** (next to Text is IPA, in the browser) reads the words through a person's own rules into
+IPA, then says the IPA: for text copied from a grammar that writes the language its own way. The
+rules are CSV rows, loaded from a file (Load CSV) or typed in the box below the words, and kept in
+the browser (`src/ui/rules.ts`, `tests/rules.test.ts`):
+
+```csv
+type,from,to,note
+letter,α,a,the source writes /a/ with Greek alpha
+tone,ˈ,mid,mid or raised-low
+tone,unmarked,low
+setting,aspiration,off
+```
+
+- `letter` replaces `from` with `to`, longest first, in one pass (what a rule writes is not read
+  again). `tone` says what a tone mark means (spacing ˊ ˋ ˈ ˉ ˇ ˆ or combining; levels extra-high,
+  high, mid, low, extra-low, or 5 … 1); `unmarked` gives a vowel with no tone mark a level.
+  `setting`: `lowercase` (default on) and `aspiration` (off: voiceless stops unaspirated, not
+  English's rule). Lines starting with # are notes; a bad row is named by its line.
+- The IPA the rules make shows under them, and the usual notice lists what the voice won't say.
+- `public/data/rules/fefe-ngangoum2015.csv` (the Fe'fe' example button) reads Ngangoum (2015)'s
+  transcription: Greek α for /a/, a vertical line above for mid (her symbols list and p. 23).
+
+**Lengths.** Under the transcription, each sound's planned length in milliseconds, as said (at the
+chosen rate). In IPA, `{ms}` after a sound sets it: `ˈbɔɪz{120}` and `ˈbɔɪz{85}` differ only in the
+z (`tests/ipa_lengths.rs`). The duration rules (Klatt's, for English) know nothing of morphology:
+the s of a plural, a clitic and a stem come out alike unless a length is written. Note that `ts`
+is read as one affricate, tie bar or not (`kæts` has no separate s).

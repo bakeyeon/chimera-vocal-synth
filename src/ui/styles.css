@@ -2014,6 +2014,58 @@ input[type="range"]::-moz-range-thumb {
   letter-spacing: 0.04em;
 }
 
+/* reading rules: the buttons, the CSV rows, what they make of the words */
+.say-rules {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.say-rules-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.say-rules-summary {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+.say textarea.say-rules-text {
+  height: auto;
+  min-height: 92px;
+  resize: vertical;
+  font-size: 13px;
+}
+
+.say .say-rules-ipa {
+  margin: 0;
+  color: var(--amber);
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  word-break: break-word;
+}
+
+/* each sound's planned length (ms), under the transcription */
+.say .say-lengths {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.say-lengths-label {
+  color: var(--text-dim);
+}
+
+.say-length-ipa {
+  color: var(--amber);
+}
+
 .vowel-pick,
 .lang-pick {
   display: flex;

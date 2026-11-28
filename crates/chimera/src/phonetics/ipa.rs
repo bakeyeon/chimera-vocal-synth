@@ -197,6 +197,20 @@ fn tokenize(input: &str, gaps: &mut Gaps) -> Vec<Segment> {
             i += 1;
             continue;
         }
+        // an explicit length in milliseconds after a sound, `s{120}`: the sound lasts that long at
+        // rate 1 (Segment::dur). Anything else in braces, or braces after no sound, is reported.
+        if ch == '{'
+            && let Some(close) = s[i..].iter().position(|&c| c == '}').map(|p| i + p)
+        {
+            let inside: String = s[i + 1..close].iter().collect();
+            let ms = inside.trim().parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 5.0 && *v <= 5000.0);
+            match (ms, out.last_mut().filter(|l| l.ipa != "_")) {
+                (Some(ms), Some(last)) => last.dur = Some(ms / 1000.0),
+                _ => add(&mut gaps.unknown, s[i..=close].iter().collect()),
+            }
+            i = close + 1;
+            continue;
+        }
         // aspiration marks: ʰ aspirated, ˭ unaspirated (the front end's call; see Segment::aspirated)
         if ch == 'ʰ' || ch == '˭' {
             if let Some(last) = out.last_mut() {

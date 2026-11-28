@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { skippedLines } from "../skipped.ts";
+import { applyRules, parseRules } from "../rules.ts";
 import { useStore } from "../store.ts";
 import { useSing } from "../singing.ts";
 import { speakText, speakPhrases, stopSpeaking, onPlan, currentPlan, spokenWordNow, speakingNow, useSpeech } from "../speech.ts";
@@ -120,6 +121,71 @@ function ConsonantChart(props: { onPad: (c: string) => void }) {
   );
 }
 
+/** the reading rules a person last typed or loaded, kept in this browser (none in a private window) */
+const RULES_KEY = "chimera.speakRules";
+function savedRules(): string {
+  try {
+    return localStorage.getItem(RULES_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+function saveRules(text: string): void {
+  try {
+    localStorage.setItem(RULES_KEY, text);
+  } catch {
+    // storage unavailable: the rules still apply until the page closes
+  }
+}
+const RULES_PLACEHOLDER = ["type,from,to,note", "letter,α,a,Greek alpha for /a/", "tone,ˈ,mid,vertical line above", "tone,unmarked,low", "setting,aspiration,off"].join("\n");
+
+/** Speak's reading rules: load a CSV or type rows, and see what they make of the words. */
+function RulesBox(props: { rules: string; onRules: (t: string) => void; summary: string; errors: string[]; ipa: string }) {
+  const file = useRef<HTMLInputElement>(null);
+  const load = async (f: File | undefined) => {
+    if (f) props.onRules(await f.text());
+  };
+  const example = async () => {
+    const r = await fetch("/data/rules/fefe-ngangoum2015.csv");
+    if (r.ok) props.onRules(await r.text());
+  };
+  return (
+    <div className="say-rules">
+      <div className="say-rules-tools">
+        <Chip toggle={false} onClick={() => file.current?.click()}>
+          Load CSV
+        </Chip>
+        <input ref={file} type="file" accept=".csv,text/csv,text/plain" hidden onChange={(e) => void load(e.target.files?.[0]).then(() => (e.target.value = ""))} />
+        <Chip toggle={false} onClick={() => void example()} title="Ngangoum (2015)'s Fe'fe' transcription">
+          Fe'fe' example
+        </Chip>
+        <Chip toggle={false} onClick={() => props.onRules("")} disabled={!props.rules}>
+          Clear
+        </Chip>
+        <span className="say-rules-summary">{props.summary}</span>
+      </div>
+      <textarea
+        className="say-rules-text"
+        value={props.rules}
+        onChange={(e) => props.onRules(e.target.value)}
+        onKeyDown={(e) => e.stopPropagation()}
+        rows={5}
+        spellCheck={false}
+        aria-label="Reading rules, as CSV rows: type, from, to, note"
+        placeholder={RULES_PLACEHOLDER}
+      />
+      <div className="say-skipped" aria-live="polite">
+        {props.errors.map((e) => (
+          <p key={e}>{e}</p>
+        ))}
+      </div>
+      <p className="say-rules-ipa" aria-label="The words as IPA">
+        {props.ipa ? `IPA: ${props.ipa}` : ""}
+      </p>
+    </div>
+  );
+}
+
 /** Whether speech is sounding, polled each frame (re-renders only when it changes). */
 function useSpeaking(): boolean {
   const [on, setOn] = useState(false);
@@ -171,8 +237,27 @@ export function SpeakRight() {
   const [busy, setBusy] = useState(false);
   const [trans, setTrans] = useState(currentPlan()?.transcription ?? "");
   const [vowel, setVowel] = useState("ɑ");
+  // reading rules (browser only): the words are read through them into IPA, then said as IPA
+  const [rulesOn, setRulesOn] = useState(false);
+  const [rules, setRulesText] = useState(savedRules);
+  const setRules = (t: string) => {
+    setRulesText(t);
+    saveRules(t);
+  };
+  const parsed = useMemo(() => parseRules(rules), [rules]);
+  const converted = useMemo(() => (rulesOn ? applyRules(text, parsed) : ""), [rulesOn, text, parsed]);
+  const asIpa = ipa || rulesOn;
   const speaking = useSpeaking();
-  useEffect(() => onPlan((p) => setTrans(p?.transcription ?? "")), []);
+  // how long each sound was planned to last (ms), as said: at this rate
+  const [lengths, setLengths] = useState<{ ipa: string; ms: number }[]>([]);
+  useEffect(
+    () =>
+      onPlan((p) => {
+        setTrans(p?.transcription ?? "");
+        setLengths((p?.plan.segments ?? []).filter((s) => s.ipa !== "_").map((s) => ({ ipa: s.ipa, ms: Math.round((s.t1 - s.t0) * 1000) })));
+      }),
+    [],
+  );
   // in the browser each visit starts afresh, on the first example of the words' language (the
   // plugin's box is the project's, so it stays)
   useEffect(() => {
@@ -180,7 +265,7 @@ export function SpeakRight() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // in IPA mode: the symbols in the box that the voice will not say, updated as the text changes
-  const skipped = useMemo(() => (ipa ? skippedLines(text) : []), [ipa, text]);
+  const skipped = useMemo(() => (rulesOn ? skippedLines(converted) : ipa ? skippedLines(text) : []), [rulesOn, converted, ipa, text]);
 
   const speak = async () => {
     // the plugin says the next line, as a note would
@@ -190,7 +275,7 @@ export function SpeakRight() {
       await start();
       // the audio didn't start (the error shows on the bar): speaking would only light Stop
       if (!useStore.getState().started) return;
-      await speakText(text, { ipa, lang, body, rate, f0 });
+      await speakText(rulesOn ? converted : text, { ipa: asIpa, lang, body, rate, f0 });
     } finally {
       setBusy(false);
     }
@@ -209,6 +294,7 @@ export function SpeakRight() {
     if (l !== lang && EXAMPLES[lang].includes(text)) setText(EXAMPLES[l][0]);
     setLang(l);
     setIpa(false);
+    setRulesOn(false);
   };
 
   return (
@@ -228,10 +314,28 @@ export function SpeakRight() {
           <Slider label="Rate" value={rate} min={0.5} max={1.8} onChange={setRate} format={(v) => `${v.toFixed(2)}×`} />
         </div>
         {/* the plugin reads Latin script as English (other scripts by their own front ends) */}
-        {!inPlugin && <LangPick value={lang} onChange={pickLang} off={ipa} />}
-        <Chip on={ipa} onClick={() => setIpa(!ipa)}>
+        {!inPlugin && <LangPick value={lang} onChange={pickLang} off={asIpa} />}
+        <Chip
+          on={ipa && !rulesOn}
+          onClick={() => {
+            setIpa(!ipa || rulesOn);
+            setRulesOn(false);
+          }}
+        >
           Text is IPA
         </Chip>
+        {!inPlugin && (
+          <Chip
+            on={rulesOn}
+            onClick={() => {
+              setRulesOn(!rulesOn);
+              setIpa(false);
+            }}
+            title="Read the words through your own rules (a CSV of letters and tone marks) into IPA"
+          >
+            Rules
+          </Chip>
+        )}
       </ActionBar>
       <Screen className="s-say" label="What to say">
         <div className={`say${inPlugin ? " say-lined" : ""}`}>
@@ -244,10 +348,10 @@ export function SpeakRight() {
                 e.stopPropagation();
               }}
               rows={2}
-              spellCheck={!ipa}
-              lang={ipa ? undefined : lang}
-              aria-label={ipa ? "IPA to speak" : "Text to speak"}
-              placeholder={ipa ? "Type IPA, for example ˈhɛloʊ" : inPlugin ? "One line per note" : "Type something for the voice to say"}
+              spellCheck={!asIpa}
+              lang={asIpa ? undefined : lang}
+              aria-label={rulesOn ? "Text to read through the rules" : ipa ? "IPA to speak" : "Text to speak"}
+              placeholder={rulesOn ? "Paste text as your source writes it" : ipa ? "Type IPA, for example ˈhɛloʊ" : inPlugin ? "One line per note" : "Type something for the voice to say"}
             />
           </div>
           <div className="say-row">
@@ -255,6 +359,16 @@ export function SpeakRight() {
               <p className="transcription" aria-live="polite">
                 {trans ? `/${trans}/` : ""}
               </p>
+              {trans && lengths.length > 0 && (
+                <p className="say-lengths" aria-label="How long each sound lasts, in milliseconds">
+                  <span className="say-lengths-label">ms</span>
+                  {lengths.map((l, i) => (
+                    <span key={i} className="say-length">
+                      <span className="say-length-ipa">{l.ipa}</span> {l.ms}
+                    </span>
+                  ))}
+                </p>
+              )}
               <div className="say-skipped" aria-live="polite">
                 {skipped.map((l) => (
                   <p key={l.what}>
@@ -264,6 +378,15 @@ export function SpeakRight() {
               </div>
             </div>
           </div>
+          {rulesOn && (
+            <RulesBox
+              rules={rules}
+              onRules={setRules}
+              summary={parsed.count ? `${parsed.count} rule${parsed.count === 1 ? "" : "s"}` : "No rules: the words are read as IPA"}
+              errors={parsed.errors}
+              ipa={converted}
+            />
+          )}
           {inPlugin && <Lines />}
         </div>
       </Screen>
