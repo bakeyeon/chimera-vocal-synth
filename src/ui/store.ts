@@ -173,8 +173,8 @@ export const useStore = create<State>((set, get) => ({
   hold: false,
   heldNotes: [],
   view: { pressure: true, particles: true, grid: false, calipers: true, threeD: false },
-  // the app opens on Sing: hearing a song is the quickest way in (the plugin opens there too)
-  mode: "sing",
+  // this fork opens on Speak in the browser (its phonetics tools are there); the plugin still opens on Sing
+  mode: inPlugin ? "sing" : "speak",
   setMode: (m) => {
     const prev = get().mode;
     if (prev === m) return;

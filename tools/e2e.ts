@@ -27,7 +27,7 @@ async function run(viewport: { width: number; height: number }, tag: string) {
   await page.goto(url, { waitUntil: "networkidle" });
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${outDir}/${tag}-0-idle.png` });
-  // the app opens on Sing; this run starts in Play
+  // the app opens on Speak (on Sing in the plugin); this run starts in Play
   await page.getByRole("radio", { name: "Play" }).click();
   if (tag === "desktop") await grabTongueFirst(page, tag);
   else {
