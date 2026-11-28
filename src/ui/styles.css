@@ -68,6 +68,76 @@
   color: var(--text);
 }
 
+/* ---------- light theme (the theme button in the top bar; set on <html> before the page draws)
+   The panels take a light palette with the same roles. The canvases draw glowing lines on black
+   (additive blending, a WebGL head): rather than redraw each, they are inverted and turned back
+   to their own hues, so black paper becomes white and every beam keeps its colour, darker. */
+:root[data-theme="light"] {
+  --blue: #1f6aa8;
+  --blue-mid: #4a7fae;
+  --blue-dim: #94b4cf;
+  --frame: #cfdce7;
+  --green: #17803e;
+  --red: #c23a1d;
+  --pink: #ad2f78;
+  --white: #17242e;
+  --amber: #9a5a00;
+  --glow-blue: none;
+  --ink: #0e1b25;
+  --label: #23465f;
+  --label-quiet: #3f6178;
+  --line-strong: #8fb0cb;
+  --black: #f6f8fa;
+  --console: #f6f8fa;
+  --inset: #ffffff;
+  --caliper-dim: rgba(154, 90, 0, 0.4);
+  color-scheme: light;
+}
+
+:root[data-theme="light"] .text-colors {
+  --text: #0e1b25;
+  --text-dim: #23465f;
+}
+
+:root[data-theme="light"] canvas {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+/* the neon glow around text reads as a blur on white */
+:root[data-theme="light"] * {
+  text-shadow: none !important;
+}
+
+/* text the dark theme writes in a fixed pale or dark ink */
+:root[data-theme="light"] .act-primary,
+:root[data-theme="light"] .beat-sym {
+  color: var(--amber);
+}
+
+:root[data-theme="light"] button.primary,
+:root[data-theme="light"] .ipa-chart button.ipa:hover {
+  color: #ffffff;
+}
+
+/* the theme button, beside the plugin link */
+.theme-toggle {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.theme-toggle:hover {
+  color: var(--text);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -1008,7 +1078,7 @@ input[type="range"]::-moz-range-thumb {
 
 html,
 body {
-  background: #000;
+  background: var(--black);
   color: var(--blue);
   font-size: 13px;
   /* Hershey Medium: the default 400 falls in the Light face's range, a hairline at label sizes */
@@ -1385,7 +1455,7 @@ button.primary.large {
   align-items: center;
   gap: 2px;
   border: 1px solid var(--blue-dim);
-  background: #000;
+  background: var(--black);
 }
 
 .menu:hover,
@@ -1421,7 +1491,7 @@ button.primary.large {
 }
 
 .menu option {
-  background: #000;
+  background: var(--black);
   color: var(--text);
 }
 
@@ -1457,7 +1527,7 @@ button.primary.large {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: #000;
+  background: var(--black);
   border: 1px solid var(--frame);
 }
 
@@ -1787,7 +1857,7 @@ button.primary.large {
 }
 
 .key.black {
-  background: #000;
+  background: var(--black);
   border: 1px solid var(--blue-mid);
   border-radius: 0;
 }
@@ -1800,7 +1870,7 @@ button.primary.large {
 
 /* ---------- panels of modes not yet redrawn: framed, black, capital headings */
 .panel {
-  background: #000;
+  background: var(--black);
   border: 1px solid var(--frame);
   border-radius: 0;
 }
@@ -1816,7 +1886,7 @@ button.primary.large {
 textarea,
 input[type="text"],
 .sbn input {
-  background: #000;
+  background: var(--black);
   color: var(--blue);
   border: 1px solid var(--frame);
   border-radius: 0;
@@ -1855,7 +1925,7 @@ input[type="range"]::-webkit-slider-thumb {
   height: 13px;
   margin-top: -6px;
   border-radius: 0;
-  background: #000;
+  background: var(--black);
   border: 1px solid var(--blue);
   box-shadow: 0 0 4px rgba(79, 182, 242, 0.5);
 }
@@ -1864,7 +1934,7 @@ input[type="range"]::-moz-range-thumb {
   width: 7px;
   height: 13px;
   border-radius: 0;
-  background: #000;
+  background: var(--black);
   border: 1px solid var(--blue);
   box-shadow: 0 0 4px rgba(79, 182, 242, 0.5);
 }

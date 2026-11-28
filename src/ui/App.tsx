@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { useStore } from "./store.ts";
 import { engine } from "../audio/AudioEngine.ts";
 import { inPlugin } from "../audio/pluginBridge.ts";
+import { BASE } from "../base.ts";
 import { AnatomyView } from "./components/AnatomyView.tsx";
 import { TubeView } from "./components/TubeView.tsx";
 import { Stroboscope } from "./components/Stroboscope.tsx";
@@ -89,13 +90,14 @@ function TopBar() {
             Engine load {Math.round(load * 100)} %{light && " · 32 kHz"}
           </span>
         ) : null}
+        {!inPlugin && <ThemeToggle />}
         {!inPlugin && (
-          <a className="plugin-link" href="/plugin/" title="CHIMERA as a CLAP, VST3 and AU plugin for your DAW">
+          <a className="plugin-link" href={`${BASE}plugin/`} title="CHIMERA as a CLAP, VST3 and AU plugin for your DAW">
             Plugin
           </a>
         )}
         {!inPlugin && (
-          <a className="repo-link" href="https://github.com/jamesondh/chimera-vocal-synth" target="_blank" rel="noreferrer" aria-label="Source code on GitHub" title="Source code on GitHub">
+          <a className="repo-link" href="https://github.com/bakeyeon/chimera-vocal-synth" target="_blank" rel="noreferrer" aria-label="Source code on GitHub" title="Source code on GitHub">
             <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
               <path
                 fill="currentColor"
@@ -226,5 +228,23 @@ function Wall() {
       </main>
       {inPlugin && <ResizeGrip />}
     </div>
+  );
+}
+
+/** Light or dark: kept in this browser; index.html sets it before the page draws. */
+function ThemeToggle() {
+  const [lightTheme, setLightTheme] = useState(() => document.documentElement.dataset.theme === "light");
+  useEffect(() => {
+    document.documentElement.dataset.theme = lightTheme ? "light" : "dark";
+    try {
+      localStorage.setItem("chimera.theme", lightTheme ? "light" : "dark");
+    } catch {
+      // storage unavailable: the theme holds until the page closes
+    }
+  }, [lightTheme]);
+  return (
+    <button type="button" className="theme-toggle" onClick={() => setLightTheme(!lightTheme)} aria-pressed={lightTheme} title={lightTheme ? "Switch to the dark theme" : "Switch to the light theme"}>
+      {lightTheme ? "Dark" : "Light"}
+    </button>
   );
 }

@@ -10,6 +10,12 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   </head>
   <body>
+    <script>
+      // the theme before the page draws (the top bar's button changes it)
+      try {
+        if (localStorage.getItem("chimera.theme") === "light") document.documentElement.dataset.theme = "light";
+      } catch {}
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
