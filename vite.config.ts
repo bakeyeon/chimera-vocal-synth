@@ -1,7 +1,9 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+// CHIMERA_BASE: the path the site is served under (GitHub Pages: "/chimera-vocal-synth/"); unset: "/"
 export default defineConfig({
+  base: process.env.CHIMERA_BASE ?? "/",
   plugins: [react()],
   worker: { format: "es" },
   build: { target: "es2022", sourcemap: true },

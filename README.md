@@ -1,5 +1,10 @@
 # CHIMERA
 
+> **About this fork:** a fork of [jamesondh/chimera-vocal-synth](https://github.com/jamesondh/chimera-vocal-synth),
+> tinkered with a little for learning phonetics (level tones and ʉ in IPA, CSV reading rules,
+> each sound's length in ms, a light theme). I'm not a phonetician, so please take it as a fun
+> experiment. Try it at [bakeyeon.github.io/chimera-vocal-synth](https://bakeyeon.github.io/chimera-vocal-synth/).
+
 A physical-modeling voice synthesizer in the browser. Every sound comes from a simulated
 airway (lungs, vocal folds or syrinx, a branched vocal tract, lips, nose), not from samples.
 The engine is Rust, compiled to WebAssembly for an AudioWorklet; the same code runs natively

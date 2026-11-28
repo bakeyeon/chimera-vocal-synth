@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { skippedLines } from "../skipped.ts";
 import { applyRules, parseRules } from "../rules.ts";
+import { BASE } from "../../base.ts";
 import { useStore } from "../store.ts";
 import { useSing } from "../singing.ts";
 import { speakText, speakPhrases, stopSpeaking, onPlan, currentPlan, spokenWordNow, speakingNow, useSpeech } from "../speech.ts";
@@ -146,7 +147,7 @@ function RulesBox(props: { rules: string; onRules: (t: string) => void; summary:
     if (f) props.onRules(await f.text());
   };
   const example = async () => {
-    const r = await fetch("/data/rules/fefe-ngangoum2015.csv");
+    const r = await fetch(`${BASE}data/rules/fefe-ngangoum2015.csv`);
     if (r.ok) props.onRules(await r.text());
   };
   return (
