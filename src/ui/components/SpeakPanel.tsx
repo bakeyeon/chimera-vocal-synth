@@ -165,6 +165,7 @@ function RulesBox(props: { rules: string; onRules: (t: string) => void; summary:
         </Chip>
         <span className="say-rules-summary">{props.summary}</span>
       </div>
+      <p className="say-rules-note">Read in this browser only, never uploaded. Load only rules you may use: no copyrighted material.</p>
       <textarea
         className="say-rules-text"
         value={props.rules}

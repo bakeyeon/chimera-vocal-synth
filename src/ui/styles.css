@@ -2103,6 +2103,12 @@ input[type="range"]::-moz-range-thumb {
   color: var(--text-dim);
 }
 
+.say .say-rules-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
 .say textarea.say-rules-text {
   height: auto;
   min-height: 92px;
