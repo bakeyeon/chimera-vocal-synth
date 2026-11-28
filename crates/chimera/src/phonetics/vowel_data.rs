@@ -61,6 +61,8 @@ pub static VOWELS: &[VowelRef] = &[
     vref("ø", "Fr. peu", [390.0, 1550.0, 2250.0], None, None, true, 0.3, 0.1),
     vref("œ", "Fr. peur", [520.0, 1450.0, 2350.0], None, None, true, 0.55, 0.15),
     vref("ɨ", "close central", [330.0, 1600.0, 2400.0], None, None, false, 0.0, 0.5),
+    // ɨ rounded: the lips lower F2 and F3 (as y's are below i's); approximate male values
+    vref("ʉ", "close central rounded", [320.0, 1450.0, 2250.0], None, None, true, 0.0, 0.5),
     vref("ɯ", "close back unrounded", [340.0, 1350.0, 2400.0], None, None, false, 0.0, 1.0),
     vref("ɤ", "close-mid back unrounded", [460.0, 1250.0, 2450.0], None, None, false, 0.35, 1.0),
     // Mandarin's apical vowels: the -i of 四 si (after z c s) and of 是 shi (after zh ch sh r), the
