@@ -60,6 +60,14 @@ pub static VOWELS: &[VowelRef] = &[
     vref("y", "Fr. tu", [300.0, 1800.0, 2150.0], None, None, true, 0.0, 0.0),
     vref("ø", "Fr. peu", [390.0, 1550.0, 2250.0], None, None, true, 0.3, 0.1),
     vref("œ", "Fr. peur", [520.0, 1450.0, 2350.0], None, None, true, 0.55, 0.15),
+    // the rest of the IPA chart's vowels, approximate male values placed between their neighbours
+    // (rounding lowers F2 and F3, centring pulls F2 toward ~1450)
+    vref("ʏ", "near-close near-front rounded (Ger. Hütte)", [400.0, 1600.0, 2200.0], None, None, true, 0.2, 0.15),
+    vref("ɘ", "close-mid central unrounded", [420.0, 1550.0, 2450.0], None, None, false, 0.3, 0.5),
+    vref("ɵ", "close-mid central rounded (Sw. kust)", [420.0, 1350.0, 2300.0], None, None, true, 0.3, 0.5),
+    vref("ɜ", "open-mid central unrounded (Br. nurse)", [580.0, 1450.0, 2500.0], None, None, false, 0.55, 0.5),
+    vref("ɞ", "open-mid central rounded", [570.0, 1250.0, 2400.0], None, None, true, 0.55, 0.5),
+    vref("ɶ", "open front rounded", [720.0, 1350.0, 2400.0], None, None, true, 1.0, 0.1),
     vref("ɨ", "close central", [330.0, 1600.0, 2400.0], None, None, false, 0.0, 0.5),
     // ɨ rounded: the lips lower F2 and F3 (as y's are below i's); approximate male values
     vref("ʉ", "close central rounded", [320.0, 1450.0, 2250.0], None, None, true, 0.0, 0.5),

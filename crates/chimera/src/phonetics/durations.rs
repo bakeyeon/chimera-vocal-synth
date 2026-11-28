@@ -48,6 +48,11 @@ fn table(ipa: &str) -> Option<(f64, f64)> {
         "ɨ" => (110.0, 40.0),
         // its rounded kin (vowel_data.rs), as long
         "ʉ" => (110.0, 40.0),
+        // the rest of the chart's vowels, by their nearest kin above: ʏ as ɪ, ɘ ɵ as ʊ, ɜ ɞ as ʌ, ɶ as a
+        "ʏ" => (135.0, 40.0),
+        "ɘ" | "ɵ" => (160.0, 60.0),
+        "ɜ" | "ɞ" => (140.0, 60.0),
+        "ɶ" => (230.0, 80.0),
         // Turkish vowels outside Klatt's table, by their nearest English kin: /y/ high like /i/,
         // /ø/ mid like /e/, /ɯ/ high and short like /ɪ/ (without them they fell back to 80 ms
         // inherent, and an unstressed /ɯ/ inside a word lasted ~40 ms)

@@ -138,8 +138,9 @@ fn no_sound_is_derived_not_listed() {
     let mut got: Vec<&str> = r.no_sound.iter().map(String::as_str).collect();
     got.sort_unstable();
     assert_eq!(got, silent);
-    // vowel letters the tokenizer accepts but no body has a calibrated vowel for are in the kind
-    assert!(!silent.is_empty(), "if every letter has a sound now, this kind is empty and the assertions above still hold");
+    // every letter the tokenizer emits has a sound since the chart's last vowels were calibrated
+    // (ʏ ɘ ɵ ɜ ɞ ɶ): the kind is empty, and the assertions above hold for whatever joins it later
+    assert!(silent.is_empty(), "{silent:?}");
     // and a symbol with a sound is not
     for ok in ["a", "ɛ", "p", "tʃ", "aɪ", "ɚ"] {
         assert!(!r.no_sound.contains(&ok.to_string()), "{ok}");
@@ -150,6 +151,8 @@ fn no_sound_is_derived_not_listed() {
 fn warnings_make_one_line_per_kind() {
     let r = skipped_ipa("ɕa˥ n̥");
     assert_eq!(r.warnings(), ["not said: ˥", "mark ignored: n̥"]);
-    assert_eq!(skipped_ipa("ʏ").warnings(), ["no sound yet: ʏ"]);
+    assert!(skipped_ipa("ʏ").warnings().is_empty());
+    let no_sound = SkippedIpa { no_sound: vec!["x".into()], ..Default::default() };
+    assert_eq!(no_sound.warnings(), ["no sound yet: x"]);
     assert!(SkippedIpa::default().warnings().is_empty());
 }
