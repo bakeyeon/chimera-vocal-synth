@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="CHIMERA: a physically modelled voice synthesizer. Every sound comes from a simulated airway." />
+    <meta name="theme-color" content="#2a3035" />
+    <title>CHIMERA</title>
+    <link rel="icon" href="/chimera-vocal-synth/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/chimera-vocal-synth/apple-touch-icon.png" />
+    <script type="module" crossorigin src="/chimera-vocal-synth/assets/index-BCchZfH0.js"></script>
+    <link rel="stylesheet" crossorigin href="/chimera-vocal-synth/assets/index-B_SUXrP8.css">
+  </head>
+  <body>
+    <script>
+      // the theme before the page draws (the top bar's button changes it)
+      try {
+        if (localStorage.getItem("chimera.theme") === "light") document.documentElement.dataset.theme = "light";
+      } catch {}
+    </script>
+    <div id="root"></div>
+  </body>
+</html>
