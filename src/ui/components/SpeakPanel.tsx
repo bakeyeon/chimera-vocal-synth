@@ -38,11 +38,11 @@ const CHART: [string, (string | null)[][]][] = [
   ["Plosive", [["p", "b"], [null, null], [null, null], ["t", "d"], [null, null], ["ʈ", "ɖ"], ["c", "ɟ"], ["k", "g"], ["q", "ɢ"], [null, null], ["ʔ", null]]],
   ["Nasal", [[null, "m"], [null, "ɱ"], [null, null], [null, "n"], [null, null], [null, "ɳ"], [null, "ɲ"], [null, "ŋ"], [null, "ɴ"], [null, null], [null, null]]],
   ["Trill", [[null, "ʙ"], [null, null], [null, null], [null, "r"], [null, null], [null, null], [null, null], [null, null], [null, "ʀ"], [null, null], [null, null]]],
-  ["Tap", [[null, null], [null, null], [null, null], [null, "ɾ"], [null, null], [null, "ɽ"], [null, null], [null, null], [null, null], [null, null], [null, null]]],
+  ["Tap", [[null, null], [null, "ⱱ"], [null, null], [null, "ɾ"], [null, null], [null, "ɽ"], [null, null], [null, null], [null, null], [null, null], [null, null]]],
   ["Fricative", [["ɸ", "β"], ["f", "v"], ["θ", "ð"], ["s", "z"], ["ʃ", "ʒ"], ["ʂ", "ʐ"], ["ç", "ʝ"], ["x", "ɣ"], ["χ", "ʁ"], ["ħ", "ʕ"], ["h", "ɦ"]]],
   ["Lateral fricative", [[null, null], [null, null], [null, null], ["ɬ", "ɮ"], [null, null], [null, null], [null, null], [null, null], [null, null], [null, null], [null, null]]],
   ["Approximant", [[null, null], [null, "ʋ"], [null, null], [null, "ɹ"], [null, null], [null, "ɻ"], [null, "j"], [null, "ɰ"], [null, null], [null, null], [null, null]]],
-  ["Lateral", [[null, null], [null, null], [null, null], [null, "l"], [null, null], [null, "ɭ"], [null, "ʎ"], [null, null], [null, null], [null, null], [null, null]]],
+  ["Lateral", [[null, null], [null, null], [null, null], [null, "l"], [null, null], [null, "ɭ"], [null, "ʎ"], [null, "ʟ"], [null, null], [null, null], [null, null]]],
 ];
 
 /** the segment sounding now in the current utterance */
@@ -107,7 +107,7 @@ export const speechInfo: InfoFn = (m, _f, tele) => {
 };
 
 /** consonants off the pulmonic chart that the voice says, for marking a language's inventory */
-const OTHER = ["w", "ɥ", "ɕ", "ʑ", "ts", "dz", "tʃ", "dʒ", "tɕ", "dʑ", "pf"];
+const OTHER = ["w", "ʍ", "ɥ", "ɕ", "ʑ", "ɧ", "ɺ", "ʜ", "ʢ", "ʡ", "ts", "dz", "tʃ", "dʒ", "tɕ", "dʑ", "pf"];
 
 /** The consonant chart: a symbol says itself between two vowels, or, while marking a language's
  *  inventory, cycles it through phoneme, (allophone) and not in the language. */
@@ -159,7 +159,7 @@ function ConsonantChart(props: { onPad: (c: string) => void; marks: Map<string, 
           ))}
         </tbody>
       </table>
-      {(marking || OTHER.some((o) => marks.has(o))) && (
+      {(
         <div className="ipa-other" role="group" aria-label="Other consonants">
           <span className="ipa-other-label">Other</span>
           {OTHER.map((sym) => (

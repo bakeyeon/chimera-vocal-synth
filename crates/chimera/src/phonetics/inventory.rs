@@ -237,6 +237,23 @@ fn base() -> Vec<PhonemeDef> {
         c("r", "alveolar trill", M::Trill, Voiced, "alveolar", t(ALV_STOP), &TIP, 0.11),
         c("ʀ", "uvular trill", M::Trill, Voiced, "uvular", t(&[(TbX, 1.55), (TbY, 7.85)]), &BODY, 0.11),
         c("ʙ", "bilabial trill", M::Trill, Voiced, "bilabial", t(&[(LipAp, 0.02)]), &LIPS, 0.12),
+        // the rest of the IPA chart's consonants, made from their neighbours' gestures (not
+        // calibrated: `calibrate consonants` would refit every consonant)
+        // ⱱ: ʋ's lip to teeth, closed briefly as a flap
+        c("ⱱ", "labiodental flap", M::Tap, Voiced, "labiodental", t(&[(Labiodental, 1.0), (LipAp, 0.02)]), &[Labiodental, LipAp], 0.03),
+        // ʟ: ɰ's tongue body, raised to the velum with air past its sides
+        c("ʟ", "velar lateral approximant", M::Lateral, Voiced, "velar", t(&[(TbX, 2.35), (TbY, 7.45), (Lateral, 1.0)]), &[TbX, TbY, Lateral], 0.07),
+        // ʍ: w's rounding and tongue body, the lips narrower and the voice off: a fricative
+        c("ʍ", "voiceless labial-velar fricative", M::Fricative, Voiceless, "labial-velar", t(&[(LipAp, 0.035), (LipProt, 1.0), (LipWidth, 0.05), (TbX, 2.45), (TbY, 7.5)]), &[LipAp, LipProt, LipWidth, TbX, TbY], 0.1),
+        // ɺ: ɾ's tap with air past the tongue's sides
+        c("ɺ", "alveolar lateral flap", M::Tap, Voiced, "alveolar", tg(ALV_STOP, &[(Lateral, 1.0)]), &[TtX, TtY, Lateral], 0.03),
+        // ʜ ʢ: ħ ʕ with the root pulled further back, toward the epiglottis
+        c("ʜ", "voiceless epiglottal fricative", M::Fricative, Voiceless, "epiglottal", t(&[(Root, -1.0), (TbX, 1.2), (TbY, 6.0)]), &[Root, TbX, TbY], 0.12),
+        c("ʢ", "voiced epiglottal fricative", M::Fricative, Voiced, "epiglottal", t(&[(Root, -1.0), (TbX, 1.2), (TbY, 6.0)]), &[Root, TbX, TbY], 0.09),
+        // ʡ: a glottal catch with the pharynx narrowed as for ʜ (the model has no epiglottal closure)
+        c("ʡ", "epiglottal plosive", M::Glottal, Voiceless, "epiglottal", t(&[(Root, -1.0), (TbX, 1.2), (TbY, 6.0)]), &[Root, TbX, TbY], 0.07).glot(Glottal::Stop),
+        // ɧ: Swedish sj, a velar fricative with the lips protruded (one of its descriptions)
+        c("ɧ", "voiceless palatal-velar fricative", M::Fricative, Voiceless, "velar", t(&[(TbX, 2.35), (TbY, 7.4), (LipProt, 0.9), (LipAp, 0.4), (LipWidth, 0.2)]), &[TbX, TbY, LipProt, LipAp, LipWidth], 0.12),
     ]
 }
 
