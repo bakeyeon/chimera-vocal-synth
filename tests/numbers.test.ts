@@ -60,3 +60,34 @@ describe("numbers", () => {
     expect(numberLang("3 elma", "tr")).toBe("tr");
   });
 });
+
+describe("counted things and ordinals", () => {
+  test("Korean: native numbers before native counters, Sino before Sino ones", () => {
+    expect(spellNumbers("사과 3개", "ko")).toBe("사과 세 개");
+    expect(spellNumbers("학생 2명, 20살", "ko")).toBe("학생 두 명, 스무 살");
+    expect(spellNumbers("11시 30분", "ko")).toBe("열한 시 삼십 분");
+    expect(spellNumbers("3개월", "ko")).toBe("삼 개월");
+    expect(spellNumbers("1500원", "ko")).toBe("천오백 원");
+    expect(spellNumbers("100개", "ko")).toBe("백 개");
+    expect(spellNumbers("1번째, 2번째, 21번째", "ko")).toBe("첫 번째, 두 번째, 스물한 번째");
+  });
+
+  test("English ordinals", () => {
+    expect(spellNumbers("the 1st, 2nd, 3rd and 4th", "en")).toBe("the first, second, third and fourth");
+    expect(spellNumbers("22nd, 12th, 20th, 101st", "en")).toBe("twenty-second, twelfth, twentieth, one hundred first");
+  });
+
+  test("Mandarin: 两 before a measure word, 二 elsewhere", () => {
+    expect(spellNumbers("2个苹果", "zh")).toBe("两个苹果");
+    expect(spellNumbers("第2", "zh")).toBe("第 二");
+    expect(spellNumbers("12个", "zh")).toBe("十二 个");
+  });
+
+  test("Japanese counters in kana, with their sound changes", () => {
+    expect(spellNumbers("りんご3つ", "ja")).toBe("りんご みっつ");
+    expect(spellNumbers("1人と4人", "ja")).toBe("ひとり と よにん");
+    expect(spellNumbers("6個", "ja")).toBe("ろっこ");
+    expect(spellNumbers("3本", "ja")).toBe("さんぼん");
+    expect(spellNumbers("20歳", "ja")).toBe("はたち");
+  });
+});

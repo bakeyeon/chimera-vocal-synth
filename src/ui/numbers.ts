@@ -2,9 +2,11 @@
  * Numbers in Speak's text, said as words: the readers have no words for digits, so "123" said
  * nothing. Which language reads a number follows the script around it (Hangul, kana, Han, Cyrillic),
  * else the words' language (English or Turkish). Whole numbers to the trillions, a decimal point,
- * and thousands written with commas (1,234). Korean reads Sino-Korean numbers (3개 → 삼개, where
- * one would say 세 개: counters aren't read), Japanese Sino-Japanese with its sound changes, Mandarin
- * as characters its lexicon reads, Russian with stress marks for its reader.
+ * and thousands written with commas (1,234). Korean counts with native numbers before native
+ * counters (3개 세 개, 1번째 첫 번째) and Sino ones otherwise (1500원 천오백 원); English reads ordinals
+ * (21st); Mandarin says 两 before a measure word; Japanese counters are kana with their sound changes
+ * (3つ みっつ, 1人 ひとり), other numbers Sino-Japanese; Mandarin numbers are characters its lexicon
+ * reads, Russian ones carry stress marks for its reader.
  */
 export type NumberLang = "en" | "tr" | "ko" | "ja" | "zh" | "ru";
 
@@ -168,6 +170,84 @@ const POINT: Record<NumberLang, string> = { en: "point", tr: "virgül", ko: "점
 /** digits after the point, one by one */
 const DIGIT: Record<NumberLang, (d: number) => string> = { en: (d) => EN_ONES[d], tr: (d) => (d ? TR_ONES[d] : "sıfır"), ko: (d) => (d ? KO_DIGITS[d] : "영"), ja: (d) => (d ? JA_DIGITS[d] : "ぜろ"), zh: (d) => ZH_DIGITS[d], ru: (d) => (d ? RU_ONES[d] : "ноль") };
 
+// ---- counted things and ordinals: before the plain numbers, a number with what follows it
+
+/** Korean native numbers to 99, as said before a counter (한 두 세 네, 스무) */
+const KO_NATIVE_ONES = ["", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉"];
+const KO_NATIVE_TENS = ["", "열", "스물", "서른", "마흔", "쉰", "예순", "일흔", "여든", "아흔"];
+function koNative(n: number): string {
+  if (n === 20) return "스무";
+  return KO_NATIVE_TENS[Math.floor(n / 10)] + KO_NATIVE_ONES[n % 10];
+}
+/** counters counted with native numbers (세 개, 두 명, 스무 살, 열한 시), and with Sino ones (삼 개월,
+ *  천오백 원, 삼 층): the longest match decides, so 개월 is Sino though 개 is native */
+const KO_NATIVE_COUNTERS = ["개", "명", "살", "시간", "시", "마리", "권", "잔", "병", "그릇", "대", "장", "켤레", "벌", "송이", "군데", "가지", "사람", "달", "번"];
+const KO_SINO_COUNTERS = ["개월", "년", "월", "일", "분", "초", "원", "층", "도", "주", "호", "번지", "퍼센트", "킬로", "미터", "인분"];
+
+function koreanCounted(text: string): string {
+  const counters = [...KO_NATIVE_COUNTERS.map((c) => [c, true] as const), ...KO_SINO_COUNTERS.map((c) => [c, false] as const)].sort((a, b) => b[0].length - a[0].length);
+  const alt = counters.map(([c]) => c).join("|");
+  return text
+    // ordinals: 1번째 첫 번째, 2번째 두 번째; 제3 제삼 (Sino, below)
+    .replace(/(\d+)\s*번째/g, (m, d) => {
+      const n = Number(d);
+      return n >= 1 && n <= 99 ? `${n === 1 ? "첫" : koNative(n)} 번째` : m;
+    })
+    .replace(new RegExp(`(\\d+)\\s*(${alt})`, "g"), (m, d: string, c: string) => {
+      const n = Number(d);
+      const native = counters.find(([x]) => x === c)![1];
+      // native numbers stop at 99: 100 개 is 백 개
+      if (native && n >= 1 && n <= 99) return `${koNative(n)} ${c}`;
+      return `${ko(n)} ${c}`;
+    });
+}
+
+/** English ordinals: 1st first, 22nd twenty-second, 3rd third, 12th twelfth */
+function englishOrdinals(text: string): string {
+  const IRREGULAR: Record<string, string> = { one: "first", two: "second", three: "third", five: "fifth", eight: "eighth", nine: "ninth", twelve: "twelfth" };
+  return text.replace(/\b(\d+)(st|nd|rd|th)\b/gi, (m, d) => {
+    const n = Number(d);
+    if (!Number.isSafeInteger(n) || n >= 1e15) return m;
+    return en(n).replace(/([a-z]+)$/, (w) => IRREGULAR[w] ?? (w.endsWith("y") ? w.slice(0, -1) + "ieth" : w + "th"));
+  });
+}
+
+/** Mandarin: 2 before a measure word is 两 (两个, 两本, 两点); 第 numbers are ordinals and keep 二 */
+const ZH_MEASURES = "个本张位只杯条件次天岁点斤块辆双种瓶碗口家台部首句篇节课分";
+function mandarinCounted(text: string): string {
+  return text.replace(new RegExp(`(^|[^\\d第])2([${ZH_MEASURES}])`, "g"), "$1两$2");
+}
+
+/** Japanese counters in kana, with their sound changes (the reader takes no kanji) */
+const JA_TSU = ["", "ひとつ", "ふたつ", "みっつ", "よっつ", "いつつ", "むっつ", "ななつ", "やっつ", "ここのつ", "とお"];
+const JA_SMALL: Record<string, (n: number) => string | null> = {
+  // 人: ひとり ふたり, then -にん (よにん)
+  人: (n) => (n === 1 ? "ひとり" : n === 2 ? "ふたり" : n === 4 ? "よにん" : ja(n) + "にん"),
+  // つ: native to ten
+  つ: (n) => (n >= 1 && n <= 10 ? JA_TSU[n] : null),
+  // 個: いっこ ろっこ はっこ じゅっこ
+  個: (n) => ({ 1: "いっこ", 6: "ろっこ", 8: "はっこ", 10: "じゅっこ" } as Record<number, string>)[n] ?? ja(n) + "こ",
+  // 本: いっぽん さんぼん ろっぽん はっぽん じゅっぽん
+  本: (n) => ({ 1: "いっぽん", 3: "さんぼん", 6: "ろっぽん", 8: "はっぽん", 10: "じゅっぽん" } as Record<number, string>)[n] ?? ja(n) + "ほん",
+  // 匹: いっぴき さんびき ろっぴき はっぴき じゅっぴき
+  匹: (n) => ({ 1: "いっぴき", 3: "さんびき", 6: "ろっぴき", 8: "はっぴき", 10: "じゅっぴき" } as Record<number, string>)[n] ?? ja(n) + "ひき",
+  // 歳: いっさい はっさい じゅっさい, 20 はたち
+  歳: (n) => ({ 1: "いっさい", 8: "はっさい", 10: "じゅっさい", 20: "はたち" } as Record<number, string>)[n] ?? ja(n) + "さい",
+  // 回 (times): いっかい ろっかい はっかい じゅっかい
+  回: (n) => ({ 1: "いっかい", 6: "ろっかい", 8: "はっかい", 10: "じゅっかい" } as Record<number, string>)[n] ?? ja(n) + "かい",
+  // 円 (yen) and 時 (o'clock): よじ, くじ
+  円: (n) => ja(n) + "えん",
+  時: (n) => ({ 4: "よじ", 7: "しちじ", 9: "くじ" } as Record<number, string>)[n] ?? ja(n) + "じ",
+};
+function japaneseCounted(text: string): string {
+  return text.replace(new RegExp(`(\\d+)(${Object.keys(JA_SMALL).join("|")})`, "g"), (m, d: string, c: string) => {
+    const said = JA_SMALL[c](Number(d));
+    return said ? ` ${said} ` : m;
+  });
+}
+
+const COUNTED: Partial<Record<NumberLang, (t: string) => string>> = { ko: koreanCounted, en: englishOrdinals, zh: mandarinCounted, ja: japaneseCounted };
+
 /** the language that reads the numbers in `text`: its script's, else the words' language */
 export function numberLang(text: string, lang: "en" | "tr" = "en"): NumberLang {
   if (/\p{Script=Hangul}/u.test(text)) return "ko";
@@ -179,7 +259,9 @@ export function numberLang(text: string, lang: "en" | "tr" = "en"): NumberLang {
 
 /** Every number in `text` written out in `lang`'s words (numbers past a trillion stay as digits). */
 export function spellNumbers(text: string, lang: NumberLang): string {
-  return text.replace(/\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g, (m) => {
+  // counted things and ordinals first (세 개, first, 两个, みっつ), then the plain numbers left
+  const counted = COUNTED[lang]?.(text) ?? text;
+  return counted.replace(/\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g, (m) => {
     const [whole, frac] = m.replace(/,/g, "").split(".");
     const n = Number(whole);
     if (!Number.isSafeInteger(n) || n >= 1e15) return m;
