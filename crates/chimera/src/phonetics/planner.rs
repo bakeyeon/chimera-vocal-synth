@@ -658,7 +658,16 @@ pub fn plan_timed<'a>(input: impl Iterator<Item = TimedSegment<'a>>, o: &PlanOpt
                     (true, Some(v)) => js_max(0.0, 0.4 * DEFAULT_VOT + v - DEFAULT_VOT) / rate,
                     (false, _) => 0.012 * 0.4,
                 };
-                let g = Gesture::new(t0 + 0.25 * dur, t1 + past, 0.035, if aspirated { 0.045 } else { 0.02 }, 6.0, one(ControlKey::ABDUCTION, if aspirated { 0.36 } else { 0.22 })).label("aspiration");
+                let ramp_out = if aspirated { 0.045 } else { 0.02 };
+                // a front end's aspiration (held past the release, then its ramp) takes at most half
+                // the vowel after it: a run of short syllables with Korean's aspirated stops
+                // (타쿠타쿠) kept the folds apart through every vowel, and the word came out
+                // whispered. English's own aspiration (no `vot`) is left as it was
+                let past = match (next_vowel, aspirated, s.vot) {
+                    (true, true, Some(_)) => js_min(past, js_max(0.0, MAX_ASPIRATED_SHARE * (times[i + 1].t1 - times[i + 1].t0) - ramp_out)),
+                    _ => past,
+                };
+                let g = Gesture::new(t0 + 0.25 * dur, t1 + past, 0.035, ramp_out, 6.0, one(ControlKey::ABDUCTION, if aspirated { 0.36 } else { 0.22 })).label("aspiration");
                 voiced_again = g.end();
                 gestures.push(g);
             } else {
@@ -930,6 +939,11 @@ fn place_rank(place: &str) -> Option<u8> {
 /// How much later a pre-placed closure behind another stop's closure is aimed (s): the time its
 /// shorter travel saves, so it seals as the front closure opens.
 const PLACED_CLOSURE_DELAY: f64 = 0.025;
+/// At most this share of the vowel after an aspirated stop goes to its aspiration (the rest is voiced):
+/// enough that a syllable's own vowel (풀 alone, 206 ms) keeps the whole 90 ms its front end asks
+/// for, and an 80-90 ms vowel in a quick run (타쿠타쿠) still gets its voice.
+const MAX_ASPIRATED_SHARE: f64 = 0.55;
+
 /// An aspirated stop's voice onset time when its front end doesn't say (English's), in seconds.
 const DEFAULT_VOT: f64 = 0.05;
 

@@ -9,7 +9,8 @@
 //! Stops say their own aspiration (Segment::aspirated): aspirated ㅋ ㅌ ㅍ ㅊ are aspirated, and
 //! tense ㄲ ㄸ ㅃ ㅉ are voiceless and unaspirated (the engine has no stiff "fortis" phonation yet).
 //! Lax stops aspirate briefly word-initially and aspirated ones long (Segment::vot); lax stops are
-//! voiced between voiced sounds.
+//! voiced between voiced sounds. In speech a word's first syllable starts low after a lax stop
+//! and high after an aspirated or tense one (the accentual phrase's LH / HH start).
 //! ㅈ ㅊ ㅉ are alveolo-palatal [tɕ], and ㅅ ㅆ before [i] or [j] are [ɕ].
 //!
 //! A block may also be typed as its letters, conjoining jamo (decomposed text, NFD): modern ones
@@ -224,6 +225,12 @@ fn join(a: &mut Block, b: &mut Block) {
 const ASPIRATED_VOT: f64 = 0.09;
 const LAX_VOT: f64 = 0.045;
 
+/// Initials after which Seoul's accentual phrase starts high: aspirated, tense, ㅅ ㅆ ㅎ (after a lax
+/// stop, a sonorant or no consonant it starts low).
+fn high_onset(o: char) -> bool {
+    matches!(o, 'ㅋ' | 'ㅌ' | 'ㅍ' | 'ㅊ' | 'ㄲ' | 'ㄸ' | 'ㅃ' | 'ㅉ' | 'ㅅ' | 'ㅆ' | 'ㅎ')
+}
+
 /// An initial → its IPA, whether it aspirates, and for how long (s).
 fn onset_ipa(o: char, voiced_before: bool, front: bool, after_l: bool) -> (&'static str, Option<bool>, Option<f64>) {
     let lax = |voiced: &'static str, voiceless: &'static str| {
@@ -300,10 +307,19 @@ pub fn word_syllables(word: &str) -> Vec<Syllable> {
         if !b.glide.is_empty() && !(b.glide == "ɰ" && b.onset.is_some()) {
             onset.push(Segment::new(b.glide));
         }
+        // Seoul's accentual phrase (a word, here): its first syllable is high after an aspirated or
+        // tense consonant, ㅅ ㅆ or ㅎ and low otherwise, and its second is high (Jun 1998's LH… /
+        // HH…). The low start after a lax stop is half of what tells 불 from 풀, with the VOT.
+        // For speech: a song's note sets its own pitch, so singing never reads it
+        let tone = match i {
+            0 => Some(if b.onset.is_some_and(high_onset) { 4 } else { 2 }),
+            1 => Some(4),
+            _ => None,
+        };
         out.push(Syllable {
             text: b.text.to_string(),
             onset,
-            nucleus: Segment::new(b.vowel),
+            nucleus: Segment { tone, ..Segment::new(b.vowel) },
             coda: b.coda.iter().map(|&c| Segment::new(coda_ipa(c))).collect(),
             melisma: None,
             word_end: i + 1 == blocks.len(),

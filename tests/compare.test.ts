@@ -15,10 +15,13 @@ const ko = (t: string) => syllablesToPhrases(lyricsToSyllables(t)).flatMap((p) =
 const ipa = (t: string) => tokenizeIpa(t);
 
 describe("Compare", () => {
-  test("Korean 불 / 풀 / 뿔: only the release differs, at the larynx", () => {
+  test("Korean 불 / 풀 / 뿔: the release and the pitch after it differ, both at the larynx", () => {
     const c = compare(ko("불"), ko("풀"), inv);
-    expect(c.diffs).toHaveLength(1);
+    expect(c.diffs).toHaveLength(2);
     expect(c.diffs[0].what).toEqual(["release: lax, briefly aspirated (VOT ~45 ms) → aspirated (VOT ~90 ms)"]);
+    expect(c.diffs[1].what).toEqual(["pitch: low ˨ → high ˦"]);
+    // 풀 and 뿔 start alike, high: only the release differs
+    expect(compare(ko("풀"), ko("뿔"), inv).diffs).toHaveLength(1);
     expect(c.regions).toEqual(["larynx"]);
     expect(c.same[0]).toContain("same place (bilabial), same manner (stop), both voiceless");
     expect(compare(ko("풀"), ko("뿔"), inv).diffs[0].what[0]).toBe("release: aspirated (VOT ~90 ms) → unaspirated (tense, VOT ~0)");
@@ -43,8 +46,8 @@ describe("Compare", () => {
   });
 
   test("tones, length, and a sound only one side has", () => {
-    expect(compare(ipa("ma˥"), ipa("ma˩"), inv).diffs[0].what).toEqual(["tone: ˥ → ˩"]);
-    expect(compare(ipa("ma˧˥"), ipa("ma˥˩"), inv).diffs[0].what).toEqual(["tone: ˧˥ → ˥˩"]);
+    expect(compare(ipa("ma˥"), ipa("ma˩"), inv).diffs[0].what).toEqual(["pitch: extra-high ˥ → extra-low ˩"]);
+    expect(compare(ipa("ma˧˥"), ipa("ma˥˩"), inv).diffs[0].what).toEqual(["pitch: ˧˥ → ˥˩"]);
     expect(compare(ipa("bʌs{140}"), ipa("bʌs{90}"), inv).diffs[0].what).toEqual(["length: 140 → 90 ms"]);
     const extra = compare(ipa("pat"), ipa("pa"), inv);
     expect(extra.diffs).toEqual([{ a: "t", b: null, what: ["only A has t"], regions: ["tip"] }]);

@@ -60,6 +60,13 @@ function toneText(s: Segment): string | null {
   return s.tone ? TONE_LETTER[s.tone] : null;
 }
 
+const LEVEL_NAME = ["", "extra-low", "low", "mid", "high", "extra-high"];
+/** a vowel's pitch as the summary says it: a level by name and letter, a contour by its letters */
+function pitchText(s: Segment): string {
+  if (s.contour && s.contour.length > 1) return toneText(s)!;
+  return s.tone ? `${LEVEL_NAME[s.tone]} ${TONE_LETTER[s.tone]}` : "unmarked";
+}
+
 /** a sound as written in the summary: its symbol with what Speak's transcription adds */
 export function shown(s: Segment): string {
   const asp = s.aspirated === false ? "˭" : s.aspirated === true && (s.vot === undefined || s.vot >= 0.07) ? "ʰ" : "";
@@ -121,9 +128,9 @@ function differ(a: Segment, b: Segment, inv: Inventory, same: string[]): Differe
       what.push(b.nasalized ? "nasalised (soft palate down)" : "oral (soft palate up)");
       regions.add("velum");
     }
-    const [ta, tb] = [toneText(a), toneText(b)];
-    if (ta !== tb) {
-      what.push(`tone: ${ta ?? "none"} → ${tb ?? "none"}`);
+    // a tone, or (in Korean) the pitch a word starts on after its first consonant
+    if (toneText(a) !== toneText(b)) {
+      what.push(`pitch: ${pitchText(a)} → ${pitchText(b)}`);
       regions.add("larynx");
     }
   } else if (a.ipa !== b.ipa) {

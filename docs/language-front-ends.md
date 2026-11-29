@@ -71,9 +71,17 @@ how long they aspirate (`vot`, voice onset time):
 | written | [pʰ], `vot` 45 ms | [pʰ], `vot` 90 ms | [p˭], unaspirated |
 | measured in the render (male; female within 3 ms) | 53 ms | 96 ms | 22 ms |
 
-Between voiced sounds a lax stop is voiced (아기 [agi]). Not modelled yet: the lower pitch that
-follows a lax stop (Seoul speakers rely on it as much as on aspiration; a start bend could carry
-it, untried) and the stiff voice of tense stops. A Korean speaker's ear is still wanted.
+Between voiced sounds a lax stop is voiced (아기 [agi]). In speech (not in a song, whose notes set
+the pitch) the lower pitch that follows a lax stop is there too: a word's first syllable is low (˨)
+after a lax stop, a sonorant or no consonant and high (˦) after an aspirated or tense one, ㅅ ㅆ or
+ㅎ, and its second syllable is high (Jun 1998's accentual phrase, LH… / HH…; a word is taken as one
+phrase, which is a simplification). Rendered: 불 99 / 풀 119 / 뿔 118 Hz (male), 181 / 216 / 215
+(female), about 3 semitones (`tests/korean_pitch.rs`). A quick run of aspirated syllables (타쿠타쿠) once came out whispered:
+each 90 ms aspiration kept the folds apart through the next short vowel. A front end's aspiration
+now takes at most 55 % of the vowel after it (`MAX_ASPIRATED_SHARE`; English's own, with no `vot`, is
+as before), which leaves a lone syllable's 90 ms whole and gives 타쿠타쿠's vowels their voice
+(mean voicing 0.00 → about 0.4). Not modelled yet: the rest of the phrase's
+tones, longer phrases, and the stiff voice of tense stops. A Korean speaker's ear is still wanted.
 
 ## Japanese
 
