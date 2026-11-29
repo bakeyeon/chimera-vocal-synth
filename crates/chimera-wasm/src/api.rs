@@ -191,6 +191,11 @@ fn catalog() -> Res {
         "beatPresets": &beatbox::BEAT_PRESETS[..],
         "vowelTargets": vowels,
         "consonantSymbols": chimera::phonetics::inventory::consonant_symbols(),
+        // each consonant's description, for Speak's Compare (what differs between two sounds)
+        "consonants": chimera::phonetics::inventory::consonants()
+            .iter()
+            .map(|c| json!({ "ipa": c.ipa, "name": c.name, "manner": c.manner.as_str(), "voiced": c.voicing == chimera::phonetics::inventory::Voicing::Voiced, "place": c.place }))
+            .collect::<Vec<_>>(),
         "demoSongs": songs::DEMO_SONGS,
         "vowels": vowel_data::VOWELS,
         "creatures": &chimera::creatures::CREATURES[..],

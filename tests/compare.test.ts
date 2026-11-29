@@ -1,0 +1,56 @@
+/**
+ * Speak's Compare on minimal pairs: what differs is named in plain words, the shared features are
+ * kept, and the articulators that make the difference are the ones the face lights up.
+ */
+import { describe, expect, test } from "bun:test";
+import { initEngine } from "./harness.ts";
+
+await initEngine();
+const { CONSONANTS, VOWELS, lyricsToSyllables, tokenizeIpa } = await import("../src/wasm/engine.ts");
+const { syllablesToPhrases } = await import("../src/ui/scripts.ts");
+const { compare } = await import("../src/ui/compare.ts");
+
+const inv = { consonants: CONSONANTS, vowels: VOWELS };
+const ko = (t: string) => syllablesToPhrases(lyricsToSyllables(t)).flatMap((p) => p.segments);
+const ipa = (t: string) => tokenizeIpa(t);
+
+describe("Compare", () => {
+  test("Korean 불 / 풀 / 뿔: only the release differs, at the larynx", () => {
+    const c = compare(ko("불"), ko("풀"), inv);
+    expect(c.diffs).toHaveLength(1);
+    expect(c.diffs[0].what).toEqual(["release: lax, briefly aspirated (VOT ~45 ms) → aspirated (VOT ~90 ms)"]);
+    expect(c.regions).toEqual(["larynx"]);
+    expect(c.same[0]).toContain("same place (bilabial), same manner (stop), both voiceless");
+    expect(compare(ko("풀"), ko("뿔"), inv).diffs[0].what[0]).toBe("release: aspirated (VOT ~90 ms) → unaspirated (tense, VOT ~0)");
+  });
+
+  test("place, manner and voicing each light their own articulator", () => {
+    const place = compare(ipa("pa"), ipa("ta"), inv);
+    expect(place.diffs[0].what).toEqual(["place: bilabial → alveolar"]);
+    expect(place.regions).toEqual(["lips", "tip"]);
+    expect(compare(ipa("ma"), ipa("ba"), inv).diffs[0].what).toEqual(["manner: nasal → stop"]);
+    expect(compare(ipa("ma"), ipa("ba"), inv).regions).toEqual(["lips", "velum"]);
+    const voice = compare(ipa("sa"), ipa("za"), inv);
+    expect(voice.diffs[0].what).toEqual(["voicing: voiceless → voiced"]);
+    expect(voice.regions).toEqual(["larynx"]);
+  });
+
+  test("vowels: the tongue's height and backness, the lips' rounding", () => {
+    expect(compare(ipa("i"), ipa("y"), inv).diffs[0].what).toEqual(["lips rounded (were spread)"]);
+    expect(compare(ipa("i"), ipa("y"), inv).regions).toEqual(["lips"]);
+    expect(compare(ipa("i"), ipa("ɛ"), inv).diffs[0].what).toContain("tongue lower (more open)");
+    expect(compare(ipa("i"), ipa("u"), inv).diffs[0].what).toEqual(["tongue further back", "lips rounded (were spread)"]);
+  });
+
+  test("tones, length, and a sound only one side has", () => {
+    expect(compare(ipa("ma˥"), ipa("ma˩"), inv).diffs[0].what).toEqual(["tone: ˥ → ˩"]);
+    expect(compare(ipa("ma˧˥"), ipa("ma˥˩"), inv).diffs[0].what).toEqual(["tone: ˧˥ → ˥˩"]);
+    expect(compare(ipa("bʌs{140}"), ipa("bʌs{90}"), inv).diffs[0].what).toEqual(["length: 140 → 90 ms"]);
+    const extra = compare(ipa("pat"), ipa("pa"), inv);
+    expect(extra.diffs).toEqual([{ a: "t", b: null, what: ["only A has t"], regions: ["tip"] }]);
+  });
+
+  test("the same twice: no differences", () => {
+    expect(compare(ko("안녕"), ko("안녕"), inv).diffs).toEqual([]);
+  });
+});

@@ -27,7 +27,17 @@ interface Catalog {
   vowelTargets: Record<string, Record<string, { artic: Partial<HumanArtic>; formants: number[] }>>;
   demoSongs: DemoSong[];
   vowels: VowelRef[];
+  consonants: ConsonantInfo[];
   creatures: Omit<CreatureDef, "visual">[];
+}
+
+/** a consonant the voice says, described: manner (stop, nasal, …), voicing and place */
+export interface ConsonantInfo {
+  ipa: string;
+  name: string;
+  manner: string;
+  voiced: boolean;
+  place: string;
 }
 
 const CATALOG = call<Catalog>("catalog");
@@ -50,6 +60,8 @@ export const VOWEL_TARGETS = CATALOG.vowelTargets;
 export const DEMO_SONGS: readonly DemoSong[] = CATALOG.demoSongs;
 /** reference vowels (IPA chart, vowel map) */
 export const VOWELS: readonly VowelRef[] = CATALOG.vowels;
+/** every consonant the voice says, described (Speak's Compare names what differs) */
+export const CONSONANTS: readonly ConsonantInfo[] = CATALOG.consonants;
 /** the creatures, with how each is drawn */
 export const CREATURES: readonly CreatureDef[] = CATALOG.creatures.map((c) => ({ ...c, visual: CREATURE_VISUALS[c.id] }));
 export const creatureById = (id: string): CreatureDef | undefined => CREATURES.find((c) => c.id === id);

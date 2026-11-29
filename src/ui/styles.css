@@ -2363,6 +2363,55 @@ input[type="range"]::-moz-range-thumb {
   color: var(--text-dim);
 }
 
+/* Compare: a second box (B), its buttons, and what differs */
+.say-compare {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.say-ab {
+  flex: none;
+  width: 1.4em;
+  font-size: 14px;
+  color: var(--amber);
+  text-align: center;
+}
+
+.say textarea[aria-label^="B:"] {
+  height: 34px;
+}
+
+.say-compare-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.say .say-diff p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.say-diff-pair {
+  color: var(--amber);
+  letter-spacing: 0.04em;
+}
+
+.say .say-diff p.say-diff-same {
+  color: var(--text-dim);
+}
+
+.say .say-diff p.say-diff-regions {
+  color: #b38f00;
+}
+
+:root:not([data-theme="light"]) .say .say-diff p.say-diff-regions {
+  color: #ffd400;
+}
+
 /* each sound's planned length (ms), under the transcription */
 .say .say-lengths {
   display: flex;

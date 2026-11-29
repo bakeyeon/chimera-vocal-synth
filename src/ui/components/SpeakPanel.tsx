@@ -3,9 +3,10 @@ import { skippedLines } from "../skipped.ts";
 import { applyRules, isVowelLetter, nextStatus, parseRules, setConsonant, setLanguage, type Status } from "../rules.ts";
 import { useStore } from "../store.ts";
 import { useSing } from "../singing.ts";
-import { speakText, speakPhrases, stopSpeaking, onPlan, currentPlan, spokenWordNow, speakingNow, useSpeech } from "../speech.ts";
+import { speakText, speakPhrases, stopSpeaking, onPlan, currentPlan, spokenWordNow, speakingNow, useSpeech, textToPhrases } from "../speech.ts";
 import { mouthWords } from "../mouthWords.ts";
-import { tokenizeIpa, type Lang } from "../../wasm/engine.ts";
+import { CONSONANTS, VOWELS, tokenizeIpa, type Lang } from "../../wasm/engine.ts";
+import { compare, highlight, REGION_NAMES, type Comparison } from "../compare.ts";
 import { Menu, Slider } from "./Controls.tsx";
 import { Chip, Screen } from "./Screen.tsx";
 import { LangPick } from "./LangPick.tsx";
@@ -17,7 +18,7 @@ import { ActionBar, PrimaryButton } from "./ActionBar.tsx";
 import { ScoreView, planNow } from "./ScoreView.tsx";
 import { TubeView } from "./TubeView.tsx";
 import { Stroboscope } from "./Stroboscope.tsx";
-import type { InfoFn, SlotsFn } from "./AnatomyView.tsx";
+import type { InfoFn, OverlayFn, SlotsFn } from "./AnatomyView.tsx";
 import { V } from "../colors.ts";
 import { engine } from "../../audio/AudioEngine.ts";
 import { inPlugin } from "../../audio/pluginBridge.ts";
@@ -54,7 +55,32 @@ function soundingSegment(): string | null {
 
 /** Speak mode's readouts under the chin: the sound being made, jaw, lip shape, soft palate */
 /** the word being spoken, at the mouth */
-export const speechWords = mouthWords(spokenWordNow, V.white);
+const words = mouthWords(spokenWordNow, V.white);
+
+/** the articulators Compare found different, ringed in yellow where they are now (they move) */
+const HIGHLIGHT = "#ffd400";
+export const speechWords: OverlayFn = (ctx, r, m, f, a, size) => {
+  if (highlight.regions.length) {
+    const hs = r.handles(m, f, a);
+    const rad = Math.max(14, r.pxPerCm * 1.1);
+    ctx.save();
+    ctx.globalCompositeOperation = "source-over";
+    for (const region of highlight.regions) {
+      const h = hs.find((x) => x.id === region);
+      if (!h) continue;
+      const x = r.X(h.pos), y = r.Y(h.pos);
+      ctx.beginPath();
+      ctx.arc(x, y, rad, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255, 212, 0, 0.16)";
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = HIGHLIGHT;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  words(ctx, r, m, f, a, size);
+};
 
 export const speechSlots: SlotsFn = (_m, a, f) => {
   const sound = soundingSegment();
@@ -348,6 +374,50 @@ export function SpeakRight() {
   useEffect(() => () => recorder.current?.cancel(), []);
   const share = clip && typeof navigator.canShare === "function" && navigator.canShare({ files: [clip.file] });
 
+  // Compare: a second utterance (B) lined up with the first (A), what differs said in words, and
+  // the articulators that make the difference ringed on the face
+  const [compareOn, setCompareOn] = useState(false);
+  const [textB, setTextB] = useState("");
+  const [comparison, setComparison] = useState<Comparison | null>(null);
+  const readOpts = { ipa: asIpa, lang, vowelAt: rulesOn ? vowelAt : undefined };
+  const asSaid = (t: string) => (rulesOn ? applyRules(t, parsed) : t);
+  useEffect(() => {
+    if (!compareOn) {
+      highlight.regions = [];
+      setComparison(null);
+      return;
+    }
+    let live = true;
+    void Promise.all([textToPhrases(asSaid(text), readOpts), textToPhrases(asSaid(textB), readOpts)]).then(([pa, pb]) => {
+      if (!live) return;
+      const c = textB.trim() ? compare(pa.flatMap((x) => x.segments), pb.flatMap((x) => x.segments), { consonants: CONSONANTS, vowels: VOWELS }) : null;
+      setComparison(c);
+      highlight.regions = c?.regions ?? [];
+    });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [compareOn, text, textB, asIpa, lang, rulesOn, parsed]);
+  // leaving Speak: the face lights nothing
+  useEffect(() => () => void (highlight.regions = []), []);
+  const sayOne = async (t: string) => {
+    await start();
+    if (!useStore.getState().started) return;
+    await speakText(asSaid(t), { ...readOpts, body, rate, f0 });
+  };
+  const untilQuiet = () =>
+    new Promise<void>((done) => {
+      const tick = () => (speakingNow() ? requestAnimationFrame(tick) : done());
+      requestAnimationFrame(tick);
+    });
+  const sayBoth = async () => {
+    await sayOne(text);
+    await untilQuiet();
+    await new Promise((r) => setTimeout(r, 350));
+    await sayOne(textB);
+  };
+
   // a vowel on the language's chart, said on its own where it is placed
   const sayVowel = async (sym: string, at: [number, number, number]) => {
     await start();
@@ -404,6 +474,11 @@ export function SpeakRight() {
             Rules
           </Chip>
         )}
+        {!inPlugin && (
+          <Chip on={compareOn} onClick={() => setCompareOn(!compareOn)} title="Type a second utterance (B) and see what differs from the first (A): in words, and ringed on the face">
+            Compare
+          </Chip>
+        )}
         {!inPlugin && canRecord() && (
           <Chip toggle={false} onClick={() => void record()} disabled={busy && !recording} title="Say the words again and record the face into a video, captioned with the words and their IPA">
             {recording ? "Cancel" : "Record video"}
@@ -423,6 +498,7 @@ export function SpeakRight() {
       <Screen className="s-say" label="What to say">
         <div className={`say${inPlugin ? " say-lined" : ""}`}>
           <div className="say-row">
+            {compareOn && <span className="say-ab">A</span>}
             <textarea
               value={text}
               onChange={(e) => setText(e.target.value)}
@@ -437,6 +513,59 @@ export function SpeakRight() {
               placeholder={rulesOn ? "Paste text as your source writes it" : ipa ? "Type IPA, for example ˈhɛloʊ" : inPlugin ? "One line per note" : "Type something for the voice to say"}
             />
           </div>
+          {compareOn && (
+            <div className="say-compare">
+              <div className="say-row">
+                <span className="say-ab">B</span>
+                <textarea
+                  value={textB}
+                  onChange={(e) => setTextB(e.target.value)}
+                  onKeyDown={(e) => e.stopPropagation()}
+                  rows={1}
+                  spellCheck={!asIpa}
+                  aria-label="B: the utterance to compare with the first"
+                  placeholder={asIpa ? "B, in IPA: e.g. pʰul" : "B: e.g. 풀 against 불, or ship against sheep"}
+                />
+              </div>
+              <div className="say-compare-tools">
+                <Chip toggle={false} onClick={() => void sayOne(text)} disabled={!text.trim()}>
+                  Say A
+                </Chip>
+                <Chip toggle={false} onClick={() => void sayOne(textB)} disabled={!textB.trim()}>
+                  Say B
+                </Chip>
+                <Chip toggle={false} onClick={() => void sayBoth()} disabled={!text.trim() || !textB.trim()}>
+                  A then B
+                </Chip>
+              </div>
+              {comparison && (
+                <div className="say-diff" aria-live="polite">
+                  {comparison.diffs.length === 0 ? (
+                    <p>No difference: A and B are said the same way.</p>
+                  ) : (
+                    comparison.diffs.map((d, i) => (
+                      <p key={i}>
+                        <span className="say-diff-pair">
+                          {d.a ?? "–"} → {d.b ?? "–"}
+                        </span>{" "}
+                        {d.what.join("; ")}
+                      </p>
+                    ))
+                  )}
+                  {comparison.same.map((l) => (
+                    <p key={l} className="say-diff-same">
+                      Same: {l}
+                    </p>
+                  ))}
+                  {comparison.regions.length > 0 && (
+                    <p className="say-diff-regions">
+                      On the face: {comparison.regions.map((r) => REGION_NAMES[r]).join(", ")}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           <div className="say-row">
             <div className="say-read">
               <p className="transcription" aria-live="polite">

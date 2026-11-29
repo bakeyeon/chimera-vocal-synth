@@ -115,31 +115,44 @@ export function speakPhrases(phrases: { segments: Segment[]; intonation?: "state
   return current;
 }
 
-/** Say text: IPA, or words read as `lang` (English unless said). `vowelAt`: in IPA, where on the vowel
- *  chart to say a vowel (a language's own vowels, from its inventory); undefined: the symbol's own. */
-export async function speakText(text: string, o: { ipa: boolean; lang?: Lang; body: BodyMix; rate: number; f0: number; vowelAt?: (ipa: string) => [number, number, number] | undefined }): Promise<SpokenPlan | null> {
-  if (!text.trim()) return null;
-  let phrases: Phrase[];
+/** How Speak reads text: the options that decide it. */
+export interface ReadOptions {
+  ipa: boolean;
+  lang?: Lang;
+  vowelAt?: (ipa: string) => [number, number, number] | undefined;
+}
+
+/** Text → the phrases Speak would say: IPA, the song front ends' scripts, Turkish or English. */
+export async function textToPhrases(text: string, o: ReadOptions): Promise<Phrase[]> {
+  if (!text.trim()) return [];
   if (o.ipa) {
-    phrases = ipaToPhrases(text);
+    const phrases = ipaToPhrases(text);
     const at = o.vowelAt;
-    if (at) phrases = phrases.map((p) => ({ ...p, segments: p.segments.map((s) => (at(s.ipa) ? { ...s, vowelAt: at(s.ipa) } : s)) }));
-  } else if (readsAsSyllables(text)) {
+    return at ? phrases.map((p) => ({ ...p, segments: p.segments.map((s) => (at(s.ipa) ? { ...s, vowelAt: at(s.ipa) } : s)) })) : phrases;
+  }
+  if (readsAsSyllables(text)) {
     // Hangul, kana, Cyrillic, Han: the song front ends read them (Han needs Mandarin's lexicon)
     if (hasHan(text)) await zh.load().catch(() => {});
-    phrases = syllablesToPhrases(lyricsToSyllables(text, o.lang ?? "en"));
-  } else if (o.lang === "tr") phrases = turkishPhrases(text);
-  else {
-    try {
-      await g2p.load();
-    } catch {
-      // dictionary unavailable: the letter-to-sound rules still work
-    }
-    phrases = g2p.toPhrases(text);
+    return syllablesToPhrases(lyricsToSyllables(text, o.lang ?? "en"));
   }
+  if (o.lang === "tr") return turkishPhrases(text);
+  try {
+    await g2p.load();
+  } catch {
+    // dictionary unavailable: the letter-to-sound rules still work
+  }
+  return g2p.toPhrases(text);
+}
+
+/** whether English's duration and aspiration rules apply: English words and IPA (as before) */
+export const readsAsEnglish = (text: string, o: ReadOptions): boolean => o.ipa || (!readsAsSyllables(text) && (o.lang ?? "en") === "en");
+
+/** Say text: IPA, or words read as `lang` (English unless said). `vowelAt`: in IPA, where on the vowel
+ *  chart to say a vowel (a language's own vowels, from its inventory); undefined: the symbol's own. */
+export async function speakText(text: string, o: ReadOptions & { body: BodyMix; rate: number; f0: number }): Promise<SpokenPlan | null> {
+  const phrases = await textToPhrases(text, o);
   if (!phrases.length) return null;
-  // English's duration and aspiration rules only for English words and IPA (as before)
-  return speakPhrases(phrases, { ...o, englishSpeech: o.ipa || (!readsAsSyllables(text) && (o.lang ?? "en") === "en") });
+  return speakPhrases(phrases, { ...o, englishSpeech: readsAsEnglish(text, o) });
 }
 
 export function stopSpeaking(): void {
