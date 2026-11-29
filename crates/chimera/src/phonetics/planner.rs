@@ -376,10 +376,14 @@ const BREATHY_RELEASE: f64 = 0.08;
 /// The tongue is too slow (13 Hz) to strike 26 times a second and reopen: at 26 Hz it hovered
 /// near the ridge with the voicing all but gone; and above speed 6 it overshot and bounced.
 const TRILL_HZ: f64 = 20.0;
-const TRILL_STRIKE: f64 = 0.45;
+const TRILL_STRIKE: f64 = 0.6;
 const TRILL_RAMP: f64 = 0.004;
 const TRILL_SPEED: f64 = 3.5;
 const TRILL_OPEN: f64 = 1.6;
+const TRILL_OPEN_BODY: f64 = 0.8;
+/// how firmly and how early (s) an alveolar trill raises the tongue body under its strikes
+const TRILL_BODY_STRENGTH: f64 = 6.0;
+const TRILL_BODY_LEAD: f64 = 0.04;
 
 /// where a trill's articulator is pulled back to between strikes: away from the place by
 /// `TRILL_OPEN` (cm) for the tongue, by an open lip gap for the lips
@@ -387,8 +391,13 @@ fn trill_open(closed: &ArticPatch) -> ArticPatch {
     let mut open = ArticPatch::default();
     for (k, v) in closed.iter() {
         match k {
-            ArticKey::TtY | ArticKey::TbY => {
+            ArticKey::TtY => {
                 open.set(k, v - TRILL_OPEN);
+            }
+            // the tongue body is heavy: pulled back as far as the tip, it could not come back at
+            // TRILL_HZ and the uvular trill ʀ never touched
+            ArticKey::TbY => {
+                open.set(k, v - TRILL_OPEN_BODY);
             }
             ArticKey::LipAp => {
                 open.set(k, v + 0.4);
@@ -621,6 +630,19 @@ pub fn plan_timed<'a>(input: impl Iterator<Item = TimedSegment<'a>>, o: &PlanOpt
                 // with tight ramps: with a stop's 30 ms ramp-in and 18 ms ramp-out the strikes
                 // overlapped into one held near-closure and the voice stopped for ~90 ms (Spanish
                 // "perro" sounded wrong; tests/trill.rs)
+                // an alveolar trill's tongue body raised and forward under it before the first
+                // strike: the tip stops at the ridge, and a closure seals only once the blade behind
+                // it is up (d's, some 30 ms in). With the body at the vowel's the strikes reached
+                // d's tip height and never sealed: an approximant, heard as ㄹ
+                if def.place == "alveolar" {
+                    gestures.push(Gesture::new(t0 - TRILL_BODY_LEAD, t1, 0.03, 0.05, TRILL_BODY_STRENGTH, Targets::default().with(ArticKey::TbX, 3.2).with(ArticKey::TbY, 7.4)).label(def.ipa));
+                }
+                // a trill made with the tongue body (ʀ) is brought up to its open position first, so
+                // each strike moves it the short way: from the vowel's low body the first strike
+                // never arrived and the second sealed, one long closure (a ɢ) instead of beats
+                if def.targets.get(ArticKey::TbY).is_some() && def.targets.get(ArticKey::TtY).is_none() {
+                    gestures.push(Gesture::new(t0 - TRILL_BODY_LEAD, t1, 0.03, 0.05, TRILL_BODY_STRENGTH, artic_targets(&trill_open(&def.targets).with(ArticKey::TbX, def.targets.get(ArticKey::TbX).unwrap_or(2.0)))).label(def.ipa));
+                }
                 let n = js_max(2.0, js_round(dur * TRILL_HZ));
                 let mut k = 0.0;
                 while k < n {

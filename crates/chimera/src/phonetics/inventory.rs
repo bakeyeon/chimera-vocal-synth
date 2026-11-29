@@ -162,6 +162,8 @@ const PAL_STOP: Tg = &[(TbX, 3.75), (TbY, 8.45)];
 // vowel puts the tongue body front–back, and the jaw rises part-way (open-vowel contexts leaked)
 const VEL_STOP: Tg = &[(TbX, 2.3), (TbY, 8.35), (Jaw, 0.7)];
 const UVU_STOP: Tg = &[(TbX, 1.55), (TbY, 7.6)];
+/// ʎ's tongue body height: between j's (7.95) and the palatal stop's (8.45)
+const PALATAL_LATERAL_Y: f64 = 8.0;
 const NONE: Tg = &[];
 const ALVPAL_FRIC: Tg = &[(TtX, 5.85), (TtY, 9.5), (TbX, 3.6), (TbY, 7.75), (Jaw, 0.3), (LipProt, 0.0), (LipWidth, 0.7)];
 const ALVPAL_STOP: Tg = &[(TtX, 5.85), (TtY, 10.0), (TbX, 3.6), (TbY, 8.1), (LipProt, 0.0), (LipWidth, 0.7)];
@@ -192,7 +194,9 @@ fn base() -> Vec<PhonemeDef> {
         c("ʔ", "glottal stop", M::Glottal, Voiceless, "glottal", t(NONE), &[], 0.06).glot(Glottal::Stop),
         // nasals
         c("m", "bilabial nasal", M::Nasal, Voiced, "bilabial", t(BILABIAL), &LIPS, 0.075).nasal(),
-        c("ɱ", "labiodental nasal", M::Nasal, Voiced, "labiodental", t(&[(Labiodental, 1.0), (LipAp, -0.1)]), &[Labiodental, LipAp], 0.075).nasal(),
+        // ɱ: the lower lip only lightly tucked, so the lips still seal (fully tucked under the teeth
+        // the model's lip-teeth channel never closes, and ɱ was a nasalised glide, not a nasal)
+        c("ɱ", "labiodental nasal", M::Nasal, Voiced, "labiodental", t(&[(Labiodental, 0.2), (LipAp, -0.25)]), &[Labiodental, LipAp], 0.075).nasal(),
         c("n", "alveolar nasal", M::Nasal, Voiced, "alveolar", t(ALV_STOP), &TIP, 0.07).nasal(),
         c("ɳ", "retroflex nasal", M::Nasal, Voiced, "retroflex", t(RETRO_STOP), TIP_CURL, 0.07).nasal(),
         c("ɲ", "palatal nasal", M::Nasal, Voiced, "palatal", t(PAL_STOP), &BODY, 0.075).nasal(),
@@ -200,7 +204,11 @@ fn base() -> Vec<PhonemeDef> {
         c("ɴ", "uvular nasal", M::Nasal, Voiced, "uvular", t(UVU_STOP), &BODY, 0.08).nasal(),
         // fricatives
         c("ɸ", "voiceless bilabial fricative", M::Fricative, Voiceless, "bilabial", t(&[(LipAp, 0.08)]), &LIPS, 0.11).cal(0.12, LipAp),
-        c("β", "voiced bilabial fricative", M::Fricative, Voiced, "bilabial", t(&[(LipAp, 0.1)]), &LIPS, 0.09).cal(0.15, LipAp),
+        // β: aimed at the slit's edge, not calibrated to it. Calibrated to a static 0.15 cm² (lipAp
+        // 0.04), the lips lagged in running speech and stayed twice as open: β came out a loud,
+        // muffled glide like w or ʋ. At -0.03 its slit is a quarter of that, still open (-0.04 met
+        // the lips), mostly voiced, no louder than v (tests/sound_sanity.rs)
+        c("β", "voiced bilabial fricative", M::Fricative, Voiced, "bilabial", t(&[(LipAp, -0.03)]), &LIPS, 0.09),
         c("f", "voiceless labiodental fricative", M::Fricative, Voiceless, "labiodental", t(&[(Labiodental, 1.0), (LipAp, 0.05)]), &[Labiodental, LipAp], 0.11).cal(0.11, LipAp),
         c("v", "voiced labiodental fricative", M::Fricative, Voiced, "labiodental", t(&[(Labiodental, 1.0), (LipAp, 0.06)]), &[Labiodental, LipAp], 0.08).cal(0.13, LipAp),
         c("θ", "voiceless dental fricative", M::Fricative, Voiceless, "dental", t(&[(TtX, 6.85), (TtY, 8.5)]), &TIP, 0.11).cal(0.15, TtY),
@@ -249,13 +257,16 @@ fn base() -> Vec<PhonemeDef> {
         c("l", "alveolar lateral approximant", M::Lateral, Voiced, "alveolar", tg(ALV_STOP, &[(Lateral, 1.0)]), &[TtX, TtY, Lateral], 0.065),
         c("ɫ", "velarised lateral", M::Lateral, Voiced, "alveolar", tg(ALV_STOP, &[(Lateral, 1.0), (TbX, 1.9), (TbY, 6.8)]), &[TtX, TtY, Lateral, TbX, TbY], 0.075),
         c("ɭ", "retroflex lateral", M::Lateral, Voiced, "retroflex", tg(RETRO_STOP, &[(Lateral, 1.0)]), &[TtX, TtY, TtCurl, Lateral], 0.065),
-        c("ʎ", "palatal lateral", M::Lateral, Voiced, "palatal", tg(PAL_STOP, &[(Lateral, 1.0)]), &[TbX, TbY, Lateral], 0.07),
+        // ʎ: short of the palatal closure. The side channel (`lateral`) opens only beside the tongue
+        // tip, so at the stop's height ʎ sealed for over half its span, a ɟ more than a lateral
+        c("ʎ", "palatal lateral", M::Lateral, Voiced, "palatal", t(&[(TbX, 3.75), (TbY, PALATAL_LATERAL_Y), (Lateral, 1.0)]), &[TbX, TbY, Lateral], 0.07),
         c("ɾ", "alveolar tap", M::Tap, Voiced, "alveolar", t(ALV_STOP), &TIP, 0.025),
         c("ɽ", "retroflex flap", M::Tap, Voiced, "retroflex", t(RETRO_STOP), TIP_CURL, 0.03),
         // the trill's strikes aim at contact, like /t/: short strikes aimed short of it never touched
         c("r", "alveolar trill", M::Trill, Voiced, "alveolar", t(ALV_STOP), &TIP, 0.11),
-        c("ʀ", "uvular trill", M::Trill, Voiced, "uvular", t(&[(TbX, 1.55), (TbY, 7.85)]), &BODY, 0.11),
-        c("ʙ", "bilabial trill", M::Trill, Voiced, "bilabial", t(&[(LipAp, 0.02)]), &LIPS, 0.12),
+        c("ʀ", "uvular trill", M::Trill, Voiced, "uvular", t(&[(TbX, 1.55), (TbY, 7.6)]), &BODY, 0.11),
+        // ʙ strikes past contact (at +0.02 the lips never met, and it had no beats)
+        c("ʙ", "bilabial trill", M::Trill, Voiced, "bilabial", t(&[(LipAp, -0.2)]), &LIPS, 0.12),
         // the rest of the IPA chart's consonants, made from their neighbours' gestures (not
         // calibrated: `calibrate consonants` would refit every consonant)
         // ⱱ: ʋ's lip to teeth, closed briefly as a flap
