@@ -3469,3 +3469,9 @@ html.in-browser .resize-grip {
   font-size: 14px;
   letter-spacing: 0;
 }
+
+/* a chart cell's voiceless/voiced pairs, one per line (a second pair stacks under the first) */
+.ipa-chart .ipa-pair {
+  display: block;
+  white-space: nowrap;
+}

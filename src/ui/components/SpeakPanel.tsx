@@ -47,6 +47,9 @@ const CHART: [string, (string | null)[][]][] = [
   ["Approximant", [["ʍ", "w"], [null, "ʋ"], [null, null], [null, "ɹ"], [null, null], [null, "ɻ"], [null, "j", null, "ɥ"], [null, "ɰ"], [null, null], [null, null], [null, null]]],
   ["Lateral", [[null, null], [null, null], [null, null], [null, "l"], [null, null], [null, "ɭ"], [null, "ʎ"], [null, "ʟ"], [null, null], [null, null], [null, null]]],
 ];
+/** a chart cell's symbols as voiceless/voiced pairs */
+const pairs = (cell: (string | null)[]) => Array.from({ length: Math.ceil(cell.length / 2) }, (_, k) => cell.slice(2 * k, 2 * k + 2));
+
 /** a sound made at two places (or two ways) at once: the other place or manner it lights */
 const SECOND: Record<string, { places?: string[]; manners?: string[] }> = {
   w: { places: ["Velar"] },
@@ -197,7 +200,15 @@ function ConsonantChart(props: { onPad: (c: string) => void; marks: Map<string, 
                 {MANNER_SHORT[manner] ?? manner}
               </th>
               {cells.map((cell, i) => (
-                <td key={i}>{cell.map((s, j) => (s ? sym(s, PLACES[i], manner, j) : <span key={j} className="ipa-empty" />))}</td>
+                <td key={i}>
+                  {/* one voiceless/voiced pair per line: a cell's second pair (ɕ ʑ under ʃ ʒ) sits under
+                      its first rather than pushing the columns out of line */}
+                  {pairs(cell).map((pair, k) => (
+                    <span key={k} className="ipa-pair">
+                      {pair.map((s, j) => (s ? sym(s, PLACES[i], manner, j) : <span key={j} className="ipa-empty" />))}
+                    </span>
+                  ))}
+                </td>
               ))}
             </tr>
           ))}
