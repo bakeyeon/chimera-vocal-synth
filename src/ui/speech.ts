@@ -7,6 +7,7 @@ import { inPlugin } from "../audio/pluginBridge.ts";
 import type { BodyMix } from "../wasm/types.ts";
 import { EnglishG2P, MandarinLexicon, hasHan, lyricsToSyllables, turkishPhrases, type Lang, type Phrase } from "../wasm/engine.ts";
 import { readsAsSyllables, syllablesToPhrases } from "./scripts.ts";
+import { numberLang, spellNumbers } from "./numbers.ts";
 import { tokenizeIpa } from "../wasm/engine.ts";
 import { planPhrases, type Plan, type Segment } from "../wasm/engine.ts";
 import { engine } from "../audio/AudioEngine.ts";
@@ -123,8 +124,11 @@ export interface ReadOptions {
 }
 
 /** Text → the phrases Speak would say: IPA, the song front ends' scripts, Turkish or English. */
-export async function textToPhrases(text: string, o: ReadOptions): Promise<Phrase[]> {
-  if (!text.trim()) return [];
+export async function textToPhrases(raw: string, o: ReadOptions): Promise<Phrase[]> {
+  if (!raw.trim()) return [];
+  // numbers said as words, in the language of the script around them (not in IPA, where digits
+  // are Chao's tone numbers or nothing)
+  const text = o.ipa ? raw : spellNumbers(raw, numberLang(raw, o.lang ?? "en"));
   if (o.ipa) {
     const phrases = ipaToPhrases(text);
     const at = o.vowelAt;
