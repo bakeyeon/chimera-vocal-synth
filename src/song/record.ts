@@ -3,7 +3,8 @@
  * above and below, which the vector look already is) with the wordmark at the foot, and the voice
  * from the audio graph, through the browser's MediaRecorder. MP4 where the browser records it
  * (Safari, recent Chrome: what Instagram and TikTok take), else WebM. While a clip records, the
- * face screens leave out their measurements (`recording`), so what you see is what you get.
+ * face screens leave out their measurements (`recording`), so what you see is what you get. A clip
+ * can carry captions above the wordmark (Speak's: the words and their IPA), read every frame.
  */
 import { label } from "../ui/render/vector.ts";
 import { V } from "../ui/colors.ts";
@@ -11,6 +12,32 @@ import { V } from "../ui/colors.ts";
 const W = 720, H = 1280;
 /** the band at the foot that holds the wordmark */
 const FOOT = 150;
+/** the band above it for captions, when a clip has them, and their type */
+const CAPTION_BAND = 190, CAPTION_PX = 30, CAPTION_LINE = 40, CAPTION_LINES = 4;
+/** IPA needs a font that has it (the vector wordmark's doesn't) */
+const CAPTION_FONT = `${CAPTION_PX}px "Noto Sans", "Segoe UI", "Arial Unicode MS", system-ui, sans-serif`;
+
+/** `text` wrapped to `max` px at the context's font, at word gaps (or anywhere, for a long word) */
+function wrap(ctx: CanvasRenderingContext2D, text: string, max: number): string[] {
+  const out: string[] = [];
+  let line = "";
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const next = line ? `${line} ${word}` : word;
+    if (ctx.measureText(next).width <= max || !line) line = next;
+    else {
+      out.push(line);
+      line = word;
+    }
+    while (ctx.measureText(line).width > max && line.length > 1) {
+      let cut = line.length - 1;
+      while (cut > 1 && ctx.measureText(line.slice(0, cut)).width > max) cut--;
+      out.push(line.slice(0, cut));
+      line = line.slice(cut);
+    }
+  }
+  if (line) out.push(line);
+  return out;
+}
 const TYPES = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
 
 function pickType(): string | null {
@@ -49,18 +76,19 @@ export class Clip {
    * Starts recording `source()`, read every frame (the face's canvas changes when 2D/3D is
    * toggled); throws (having let go of everything it took) if the browser can't.
    */
-  constructor(source: () => HTMLCanvasElement | null, audio: MediaStream) {
+  constructor(source: () => HTMLCanvasElement | null, audio: MediaStream, caption?: () => string[]) {
     this.type = pickType()!;
     recording.owner = this;
     try {
-      this.begin(source, audio);
+      this.begin(source, audio, caption);
     } catch (e) {
       this.release();
       throw e;
     }
   }
 
-  private begin(source: () => HTMLCanvasElement | null, audio: MediaStream): void {
+  private begin(source: () => HTMLCanvasElement | null, audio: MediaStream, caption?: () => string[]): void {
+    const foot = FOOT + (caption ? CAPTION_BAND : 0);
     this.frame.width = W;
     this.frame.height = H;
     const ctx = this.frame.getContext("2d")!;
@@ -72,8 +100,23 @@ export class Clip {
       const src = source();
       const sw = src?.width ?? 0, sh = src?.height ?? 0;
       if (src && sw > 0 && sh > 0) {
-        const k = Math.min(W / sw, (H - FOOT) / sh);
-        ctx.drawImage(src, (W - sw * k) / 2, (H - FOOT - sh * k) / 2, sw * k, sh * k);
+        const k = Math.min(W / sw, (H - foot) / sh);
+        ctx.drawImage(src, (W - sw * k) / 2, (H - foot - sh * k) / 2, sw * k, sh * k);
+      }
+      if (caption) {
+        // each caption its colour (the words white, the IPA amber), wrapped, at most CAPTION_LINES
+        ctx.font = CAPTION_FONT;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const lines = caption()
+          .filter(Boolean)
+          .flatMap((c, i) => wrap(ctx, c, W - 80).map((l) => ({ l, color: i === 0 ? V.white : V.amber })))
+          .slice(0, CAPTION_LINES);
+        const top = H - foot + (CAPTION_BAND - lines.length * CAPTION_LINE) / 2 + CAPTION_LINE / 2;
+        lines.forEach(({ l, color }, i) => {
+          ctx.fillStyle = color;
+          ctx.fillText(l, W / 2, top + i * CAPTION_LINE);
+        });
       }
       label(ctx, "CHIMERA", W / 2, H - FOOT / 2, { size: 30, color: V.blue, weight: "m", ls: 0.34, align: "center" });
       this.raf = requestAnimationFrame(draw);

@@ -2,7 +2,7 @@
 
 > **About this fork:** a fork of [jamesondh/chimera-vocal-synth](https://github.com/jamesondh/chimera-vocal-synth),
 > tinkered with a little for learning phonetics (level tones and ʉ in IPA, CSV reading rules,
-> each sound's length in ms, a light theme). I'm not a phonetician, so please take it as a fun
+> each sound's length in ms, Korean and Mandarin in Speak, captioned videos, a light theme). I'm not a phonetician, so please take it as a fun
 > experiment. Try it at [bakeyeon.github.io/chimera-vocal-synth](https://bakeyeon.github.io/chimera-vocal-synth/).
 > Please don't upload or commit copyrighted material here (recordings, PDFs, book or article text).
 > What the site sends and stores (nothing you type leaves the browser): [docs/data-and-privacy.md](docs/data-and-privacy.md).

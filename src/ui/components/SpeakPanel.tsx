@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { skippedLines } from "../skipped.ts";
 import { applyRules, isVowelLetter, nextStatus, parseRules, setConsonant, setLanguage, type Status } from "../rules.ts";
 import { useStore } from "../store.ts";
@@ -21,6 +21,7 @@ import type { InfoFn, SlotsFn } from "./AnatomyView.tsx";
 import { V } from "../colors.ts";
 import { engine } from "../../audio/AudioEngine.ts";
 import { inPlugin } from "../../audio/pluginBridge.ts";
+import { canRecord, Clip } from "../../song/record.ts";
 
 const EXAMPLES: Record<Lang, string[]> = {
   en: ["Hello. Can you hear me?", "She sells sea shells by the sea shore.", "Every sound here is air moving through a throat.", "The quick brown fox jumps over the lazy dog."],
@@ -293,6 +294,60 @@ export function SpeakRight() {
     if (r.ok) setRules(await r.text());
   };
 
+  // Record video: say the words again into a 9:16 clip of the face, captioned with the words and
+  // their IPA (Save and Share once it's done), as Sing records a song
+  const [recording, setRecording] = useState(false);
+  const [clip, setClip] = useState<{ file: File; url: string } | null>(null);
+  const recorder = useRef<Clip | null>(null);
+  const caption = useRef<string[]>([]);
+  caption.current = [text.trim(), trans ? `/${trans}/` : ""];
+  const dropClip = () => {
+    recorder.current?.cancel();
+    recorder.current = null;
+    setRecording(false);
+  };
+  const record = async () => {
+    if (recorder.current) {
+      dropClip();
+      stopSpeaking();
+      return;
+    }
+    setBusy(true);
+    try {
+      await start();
+      if (!useStore.getState().started) return;
+      // the last sound dies away first, or the clip opens on its tail
+      await engine.quiet();
+      const face = () => document.querySelector<HTMLCanvasElement>(".screen.left canvas");
+      const audio = engine.recordStream();
+      if (!face() || !audio) return;
+      const mine = (recorder.current = new Clip(face, audio, () => caption.current));
+      setRecording(true);
+      setClip(null);
+      await speakText(rulesOn ? converted : text, { ipa: asIpa, lang, body, rate, f0, vowelAt: rulesOn ? vowelAt : undefined });
+      // until the words are said (or stopped), and a moment for the voice to die away
+      await new Promise<void>((done) => {
+        const tick = () => (speakingNow() ? requestAnimationFrame(tick) : done());
+        requestAnimationFrame(tick);
+      });
+      await new Promise((r) => setTimeout(r, 400));
+      if (recorder.current !== mine) return;
+      recorder.current = null;
+      setRecording(false);
+      const file = await mine.stop("chimera-speech");
+      setClip({ file, url: URL.createObjectURL(file) });
+    } catch (e) {
+      console.warn("Record video:", e);
+      dropClip();
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => () => void (clip && URL.revokeObjectURL(clip.url)), [clip]);
+  // leaving Speak: a clip recording goes
+  useEffect(() => () => recorder.current?.cancel(), []);
+  const share = clip && typeof navigator.canShare === "function" && navigator.canShare({ files: [clip.file] });
+
   // a vowel on the language's chart, said on its own where it is placed
   const sayVowel = async (sym: string, at: [number, number, number]) => {
     await start();
@@ -313,7 +368,7 @@ export function SpeakRight() {
   return (
     <div className="right right-speak">
       <ActionBar label="Speak" onSpace={press}>
-        <PrimaryButton label="Speak" playing={speaking} busy={busy ? "Preparing…" : null} onClick={press} />
+        <PrimaryButton label="Speak" playing={speaking && !recording} busy={recording ? "Recording…" : busy ? "Preparing…" : null} onClick={press} />
         {/* puts an example in the box: the menu always reads Examples, since the box shows the words */}
         {!inPlugin && (
         <Menu
@@ -348,6 +403,21 @@ export function SpeakRight() {
           >
             Rules
           </Chip>
+        )}
+        {!inPlugin && canRecord() && (
+          <Chip toggle={false} onClick={() => void record()} disabled={busy && !recording} title="Say the words again and record the face into a video, captioned with the words and their IPA">
+            {recording ? "Cancel" : "Record video"}
+          </Chip>
+        )}
+        {clip && share && (
+          <Chip toggle={false} tone="amber" onClick={() => void navigator.share({ files: [clip.file] }).catch(() => {})}>
+            Share
+          </Chip>
+        )}
+        {clip && (
+          <a className="chip" href={clip.url} download={clip.file.name}>
+            Save
+          </a>
         )}
       </ActionBar>
       <Screen className="s-say" label="What to say">
