@@ -9,7 +9,7 @@
 use super::durations::{SegInfo, speech_durations};
 use super::inventory::{Glottal, Manner, PhonemeDef, Voicing, dental_closure, phoneme};
 use super::syllables::is_english_onset;
-use super::{Intonation, Plan, PlannedSegment, Segment};
+use super::{Intonation, Plan, PlannedSegment, Secondary, Segment};
 use crate::anatomy::human::{ArticKey, ArticPatch, BodyMix, BodyName};
 use crate::control::score::{ControlKey, Gesture, Targets};
 use crate::math::{js_max, js_min, js_round};
@@ -314,6 +314,8 @@ pub struct TimedSegment<'a> {
     pub contour: Option<&'a [u8]>,
     pub register: Option<i8>,
     pub vowel_at: Option<[f64; 3]>,
+    pub secondary: Option<Secondary>,
+    pub devoiced: Option<bool>,
 }
 
 /// What [`plan_timed`] returns besides the gestures.
@@ -348,6 +350,10 @@ struct Seg<'a> {
     register: Option<i8>,
     /// a place on the vowel chart: see `Segment::vowel_at`
     vowel_at: Option<[f64; 3]>,
+    /// a secondary articulation: see `Segment::secondary`
+    secondary: Option<Secondary>,
+    /// voiceless: see `Segment::devoiced`
+    devoiced: Option<bool>,
 }
 
 /// glottal abduction of breathy voice: /ɦ/'s, a gap the folds still vibrate across
@@ -452,6 +458,8 @@ pub fn plan_utterance(input: &[Segment], o: &PlanOptions) -> Plan {
             contour: s.contour.as_deref(),
             register: s.register,
             vowel_at: s.vowel_at,
+            secondary: s.secondary,
+            devoiced: s.devoiced,
         }
     });
     let mut gestures = Vec::new();
@@ -488,10 +496,10 @@ pub fn plan_timed<'a>(input: impl Iterator<Item = TimedSegment<'a>>, o: &PlanOpt
                     _ => (s.tone, None),
                 };
                 let register = if i == 0 { s.register } else { None };
-                segs.push(Seg { ipa: p, dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: i > 0, aspirated: None, vot: None, nasalized: s.nasalized, palatalized: None, breathy: s.breathy, glide: None, tone, contour, register, vowel_at: None });
+                segs.push(Seg { ipa: p, dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: i > 0, aspirated: None, vot: None, nasalized: s.nasalized, palatalized: None, breathy: s.breathy, glide: None, tone, contour, register, vowel_at: None, secondary: None, devoiced: s.devoiced });
             }
         } else {
-            segs.push(Seg { ipa: s.ipa, dur: s.dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: false, aspirated: s.aspirated, vot: s.vot, nasalized: s.nasalized, palatalized: s.palatalized, breathy: s.breathy, glide: s.glide, tone: s.tone, contour: s.contour, register: s.register, vowel_at: s.vowel_at });
+            segs.push(Seg { ipa: s.ipa, dur: s.dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: false, aspirated: s.aspirated, vot: s.vot, nasalized: s.nasalized, palatalized: s.palatalized, breathy: s.breathy, glide: s.glide, tone: s.tone, contour: s.contour, register: s.register, vowel_at: s.vowel_at, secondary: s.secondary, devoiced: s.devoiced });
         }
     }
     for s in segs.iter_mut() {
@@ -702,6 +710,21 @@ pub fn plan_timed<'a>(input: impl Iterator<Item = TimedSegment<'a>>, o: &PlanOpt
                 gestures.push(Gesture::new(t0, voiced_again, PALATAL_RAMP, PALATAL_RAMP, PALATAL_STRENGTH, artic_targets(&tg)).label("palatalized"));
             }
         }
+        // a secondary articulation (ʷ ˠ ˤ), held like palatalization's tongue body: from the
+        // consonant's start until the voice returns, on the coordinates it doesn't use itself
+        if let Some(sec) = s.secondary {
+            let tg = secondary_targets(def, sec);
+            if !tg.is_empty() {
+                gestures.push(Gesture::new(t0, voiced_again, PALATAL_RAMP, PALATAL_RAMP, PALATAL_STRENGTH, artic_targets(&tg)).label("secondary"));
+            }
+        }
+    }
+    // a devoiced sound (n̥, l̥, i̥): the folds apart for its span, as for a voiceless consonant
+    for (i, s) in segs.iter().enumerate() {
+        if s.devoiced == Some(true) {
+            let Span { t0, t1 } = times[i];
+            gestures.push(Gesture::new(t0, t1, 0.025, 0.03, 6.0, one(ControlKey::ABDUCTION, 0.36)).label("devoiced"));
+        }
     }
     let open_end = o.open_end == Some(true);
     let sung = o.sung == Some(true);
@@ -893,6 +916,23 @@ fn stop_closure_delay(place: &str, prev: Option<&Seg>) -> f64 {
 /// consonant's own articulators 40), and how long it takes to take and let go of the posture (s)
 const PALATAL_STRENGTH: f64 = 3.0;
 const PALATAL_RAMP: f64 = 0.04;
+
+/// A secondary articulation's posture (ʷ rounded lips, ˠ the body raised back as for ɫ, ˤ the root
+/// drawn back as for ʕ, less far), on the coordinates the consonant does not use itself.
+fn secondary_targets(def: &PhonemeDef, sec: Secondary) -> ArticPatch {
+    let want: &[(ArticKey, f64)] = match sec {
+        Secondary::Labialized => &[(ArticKey::LipProt, 1.0), (ArticKey::LipWidth, 0.05), (ArticKey::LipAp, 0.3)],
+        Secondary::Velarized => &[(ArticKey::TbX, 1.9), (ArticKey::TbY, 6.9)],
+        Secondary::Pharyngealized => &[(ArticKey::Root, -0.8), (ArticKey::TbX, 1.4)],
+    };
+    let mut out = ArticPatch::default();
+    for (k, x) in want {
+        if !def.dominant.contains(k) {
+            out.set(*k, *x);
+        }
+    }
+    out
+}
 
 /// The tongue body's posture for a palatalized consonant: /j/'s, on the coordinates the consonant
 /// itself does not use. A velar closes with the body's height, so only its front-back

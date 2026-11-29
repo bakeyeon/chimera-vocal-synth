@@ -90,6 +90,26 @@ pub struct Segment {
     /// (`planner::vowel_at_artic`); a language's own ɐ, say. None: the symbol's own vowel.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vowel_at: Option<[f64; 3]>,
+    /// a consonant's secondary articulation (IPA ʷ ˠ ˤ): the lips rounded, the tongue body raised
+    /// toward the velum, or the root drawn back, under the consonant as ʲ's tongue body is. None: none
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secondary: Option<Secondary>,
+    /// said with the folds apart (IPA ring below, n̥ l̥ i̥): a voiced consonant or a vowel made
+    /// voiceless. None or false: as the sound is
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub devoiced: Option<bool>,
+}
+
+/// A consonant's secondary articulation (`Segment::secondary`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Secondary {
+    /// ʷ: rounded lips
+    Labialized,
+    /// ˠ: the tongue body raised toward the velum
+    Velarized,
+    /// ˤ: the tongue root drawn back into the pharynx
+    Pharyngealized,
 }
 
 impl Segment {

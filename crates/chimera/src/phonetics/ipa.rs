@@ -1,6 +1,6 @@
 //! IPA string → segments (stress ˈ ˌ, length ː, tie bars, affricates, diphthongs, word gaps).
 
-use super::Segment;
+use super::{Secondary, Segment};
 use super::inventory::{Manner, PhonemeDef, Voicing};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
@@ -43,6 +43,63 @@ fn tone_letter(c: char) -> Option<u8> {
         '˩' | '¹' => Some(1),
         _ => None,
     }
+}
+
+/// the vowel diacritics that move a vowel on the chart (`Segment::vowel_at`): advanced, retracted,
+/// centralized, mid-centralized, raised, lowered, advanced and retracted tongue root
+const ADVANCED: char = '\u{31F}';
+const RETRACTED: char = '\u{320}';
+const CENTRALIZED: char = '\u{308}';
+const MID_CENTRALIZED: char = '\u{33D}';
+const RAISED: char = '\u{31D}';
+const LOWERED: char = '\u{31E}';
+const ATR: char = '\u{318}';
+const RTR: char = '\u{319}';
+fn is_vowel_shift(c: char) -> bool {
+    matches!(c, ADVANCED | RETRACTED | CENTRALIZED | MID_CENTRALIZED | RAISED | LOWERED | ATR | RTR)
+}
+
+/// A vowel moved by its diacritics from its reference place (`vowel_data`), as [height, backness,
+/// rounding]: a step of 0.15 for advanced, retracted, raised and lowered, most of the way to the
+/// centre for centralized (backness) and mid-centralized (both), a smaller step down-and-forward or
+/// up-and-back for the tongue root. None: not a reference vowel.
+fn shifted_vowel(ipa: &str, marks: &[char]) -> Option<[f64; 3]> {
+    let r = super::vowel_data::VOWELS.iter().find(|v| v.ipa == ipa)?;
+    let (mut h, mut b) = (r.height, r.back);
+    for m in marks {
+        match *m {
+            ADVANCED => b -= 0.15,
+            RETRACTED => b += 0.15,
+            CENTRALIZED => b += (0.5 - b) * 0.6,
+            MID_CENTRALIZED => {
+                b += (0.5 - b) * 0.6;
+                h += (0.5 - h) * 0.6;
+            }
+            RAISED => h -= 0.15,
+            LOWERED => h += 0.15,
+            ATR => {
+                h -= 0.08;
+                b -= 0.05;
+            }
+            RTR => {
+                h += 0.08;
+                b += 0.05;
+            }
+            _ => {}
+        }
+    }
+    Some([h.clamp(0.0, 1.0), b.clamp(0.0, 1.0), if r.round { 1.0 } else { 0.0 }])
+}
+
+/// the ring below (above, on a letter with a descender: ŋ̊) makes a sound voiceless; the caret
+/// below makes a voiceless one voiced
+const DEVOICED: [char; 2] = ['\u{325}', '\u{30A}'];
+const VOICED_MARK: char = '\u{32C}';
+
+/// a voiceless consonant's voiced counterpart: the same place and manner (s̬ z, t̬ d)
+fn voiced_counterpart(ipa: &str) -> Option<&'static str> {
+    let c = consonant(ipa)?;
+    super::inventory::consonants().iter().find(|v| v.place == c.place && v.manner == c.manner && v.voicing == Voicing::Voiced && v.ipa != ipa).map(|v| v.ipa)
 }
 
 /// downstep and upstep: the tone register steps down or up from the next vowel on
@@ -286,6 +343,20 @@ fn tokenize(input: &str, gaps: &mut Gaps) -> Vec<Segment> {
             i += 1;
             continue;
         }
+        // secondary articulations, on a consonant made in the mouth: labialized, velarized, pharyngealized
+        if ch == 'ʷ' || ch == 'ˠ' || ch == 'ˤ' {
+            let sec = match ch {
+                'ʷ' => Secondary::Labialized,
+                'ˠ' => Secondary::Velarized,
+                _ => Secondary::Pharyngealized,
+            };
+            match out.last_mut().filter(|l| consonant(&l.ipa).is_some_and(|c| c.manner != Manner::Glottal)) {
+                Some(last) => last.secondary = Some(sec),
+                None => gaps.ignore(out.last(), ch),
+            }
+            i += 1;
+            continue;
+        }
         // a breathy-voiced release, on a voiced stop or affricate (Hindi bʱ dʱ gʱ)
         if ch == 'ʱ' {
             match out.last_mut().filter(|l| consonant(&l.ipa).is_some_and(|c| c.voicing == Voicing::Voiced && matches!(c.manner, Manner::Stop | Manner::Affricate))) {
@@ -334,13 +405,25 @@ fn tokenize(input: &str, gaps: &mut Gaps) -> Vec<Segment> {
         // combining diacritics: the tilde and the diaeresis below on a vowel are read, the rest we
         // do not model
         let marks_from = i;
-        let (mut nasalized, mut breathy, mut tone, mut contour) = (false, false, None, None);
+        let (mut nasalized, mut breathy, mut tone, mut contour, mut devoiced, mut voiced) = (false, false, None, None, false, false);
+        let mut shifts: Vec<char> = Vec::new();
         while i < s.len() && is_combining(s[i]) {
             nasalized |= s[i] == NASALIZED;
             breathy |= s[i] == BREATHY;
             tone = tone_of(s[i]).or(tone);
             contour = contour_of(s[i]).or(contour);
+            devoiced |= DEVOICED.contains(&s[i]);
+            voiced |= s[i] == VOICED_MARK;
+            if is_vowel_shift(s[i]) {
+                shifts.push(s[i]);
+            }
             i += 1;
+        }
+        // a voiceless consonant marked voiced is its voiced counterpart (s̬ z)
+        let mut voiced_read = false;
+        if voiced && let Some(v) = voiced_counterpart(&tok) {
+            tok = v.to_string();
+            voiced_read = true;
         }
         if !known.contains(tok.as_str()) {
             // whitespace and the delimiters IPA is written between (/phonemic/, [phonetic]) are structure
@@ -352,12 +435,24 @@ fn tokenize(input: &str, gaps: &mut Gaps) -> Vec<Segment> {
         let is_v = is_vowel_token(&tok);
         // what is left unread: any mark but a tilde or diaeresis below on a vowel, and the
         // syllabic and non-syllabic marks on any letter (never reported)
-        let unread: String = s[marks_from..i].iter().copied().filter(|c| !(is_v && (*c == NASALIZED || *c == BREATHY || tone_of(*c).is_some() || contour_of(*c).is_some())) && *c != NONSYLLABIC && *c != SYLLABIC).collect();
+        // a ring on a voiceless consonant says what it is already: read, nothing to do
+        let unread: String = s[marks_from..i]
+            .iter()
+            .copied()
+            .filter(|c| !(is_v && (*c == NASALIZED || *c == BREATHY || tone_of(*c).is_some() || contour_of(*c).is_some() || is_vowel_shift(*c))) && !DEVOICED.contains(c) && !(voiced_read && *c == VOICED_MARK) && *c != NONSYLLABIC && *c != SYLLABIC)
+            .collect();
         if !unread.is_empty() {
             add(&mut gaps.marked, format!("{tok}{unread}"));
         }
         let mut seg = Segment { ipa: tok, stress: Some(if is_v { stress } else { 0 }), nasalized: (is_v && nasalized).then_some(true), breathy: (is_v && breathy).then_some(true), tone: tone.filter(|_| is_v), ..Default::default() };
+        // devoiced: a vowel, or a consonant with a voice to lose (a voiceless one is already)
+        if devoiced && (is_v || consonant(&seg.ipa).is_some_and(|c| c.voicing == Voicing::Voiced)) {
+            seg.devoiced = Some(true);
+        }
         if is_v {
+            if !shifts.is_empty() {
+                seg.vowel_at = shifted_vowel(&seg.ipa, &shifts);
+            }
             if let Some(c) = contour {
                 set_levels(&mut seg, c);
             }
@@ -386,7 +481,7 @@ fn is_vowel_token(tok: &str) -> bool {
 /// letters that do not compose (`ø̀`, `ɛ́`) arrive as two code points already.
 fn split_toned(s: &str) -> String {
     static SPLIT: OnceLock<HashMap<char, (char, char)>> = OnceLock::new();
-    let split = SPLIT.get_or_init(|| nfc_tables().comp.iter().filter(|((_, mark), _)| tone_of(*mark).is_some() || contour_of(*mark).is_some()).map(|(&pair, &c)| (c, pair)).collect());
+    let split = SPLIT.get_or_init(|| nfc_tables().comp.iter().filter(|((_, mark), _)| tone_of(*mark).is_some() || contour_of(*mark).is_some() || *mark == CENTRALIZED).map(|(&pair, &c)| (c, pair)).collect());
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         match split.get(&c) {

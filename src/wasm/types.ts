@@ -181,6 +181,10 @@ export interface Segment {
   contour?: number[];
   /** a register step before this vowel: -1 a downstep (ꜜ), +1 an upstep (ꜛ) */
   register?: number;
+  /** a consonant's secondary articulation: ʷ ˠ ˤ */
+  secondary?: "labialized" | "velarized" | "pharyngealized";
+  /** said voiceless (IPA ring below: n̥) */
+  devoiced?: boolean;
   /** a vowel said at this place on the vowel chart: [height 0 close … 1 open, backness 0 front … 1 back, rounding 0 … 1] */
   vowelAt?: [number, number, number];
 }

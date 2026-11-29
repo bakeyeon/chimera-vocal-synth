@@ -104,8 +104,12 @@ function aspirationText(s: Segment): string {
   return "";
 }
 
+/** a secondary articulation and devoicing, written back as their IPA marks */
+const SECONDARY_MARK = { labialized: "ʷ", velarized: "ˠ", pharyngealized: "ˤ" } as const;
+const markText = (s: Segment) => (s.devoiced ? "\u0325" : "") + (s.secondary ? SECONDARY_MARK[s.secondary] : "");
+
 export function transcribe(phrases: { segments: Segment[]; intonation?: string }[]): string {
-  return phrases.map((p) => p.segments.map((s) => registerText(s) + (s.stress === 1 ? "ˈ" : s.stress === 2 ? "ˌ" : "") + s.ipa + aspirationText(s) + toneText(s) + (s.wordEnd ? " " : "")).join("").trim() + (p.intonation === "question" ? "?" : "")).join(" | ");
+  return phrases.map((p) => p.segments.map((s) => registerText(s) + (s.stress === 1 ? "ˈ" : s.stress === 2 ? "ˌ" : "") + s.ipa + markText(s) + aspirationText(s) + toneText(s) + (s.wordEnd ? " " : "")).join("").trim() + (p.intonation === "question" ? "?" : "")).join(" | ");
 }
 
 export function speakPhrases(phrases: { segments: Segment[]; intonation?: "statement" | "question" | "flat"; pause?: number; words?: string[] }[], o: { body: BodyMix; rate: number; f0: number; englishSpeech?: boolean }): SpokenPlan {

@@ -20,7 +20,7 @@ describe("skippedIpa", () => {
   });
 
   test("a mark it cannot say is shown with its letter; the marks it reads are not listed", () => {
-    expect(skippedIpa("n̥a").ignoredMarks).toEqual(["n̥"]);
+    expect(skippedIpa("n̺a").ignoredMarks).toEqual(["n̺"]);
     expect(skippedIpa("pʰa bɔ̃ ˈtʃʲaː, bʱa")).toEqual({ unknown: [], noSound: [], ignoredMarks: [] });
   });
 
@@ -57,7 +57,7 @@ describe("the Speak notice", () => {
   });
 
   test("one line per kind, in plain words", () => {
-    const lines = skippedLines("aǃ n̥");
-    expect(lines.map(skippedText)).toEqual(["Not said: ǃ", "Mark ignored: n̥"]);
+    const lines = skippedLines("aǃ n̺");
+    expect(lines.map(skippedText)).toEqual(["Not said: ǃ", "Mark ignored: n̺"]);
   });
 });

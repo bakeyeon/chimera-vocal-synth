@@ -69,8 +69,9 @@ function pitchText(s: Segment): string {
 
 /** a sound as written in the summary: its symbol with what Speak's transcription adds */
 export function shown(s: Segment): string {
+  const marks = (s.devoiced ? "\u0325" : "") + (s.secondary ? { labialized: "ʷ", velarized: "ˠ", pharyngealized: "ˤ" }[s.secondary] : "");
   const asp = s.aspirated === false ? "˭" : s.aspirated === true && (s.vot === undefined || s.vot >= 0.07) ? "ʰ" : "";
-  return s.ipa + asp + (toneText(s) && (s.contour?.length ?? 0) > 1 ? toneText(s) : "");
+  return s.ipa + marks + asp + (toneText(s) && (s.contour?.length ?? 0) > 1 ? toneText(s) : "");
 }
 
 function vowelPlace(s: Segment, inv: Inventory): [number, number, number] | null {
@@ -139,6 +140,15 @@ function differ(a: Segment, b: Segment, inv: Inventory, same: string[]): Differe
       const c = inv.consonants.find((x) => x.ipa === s.ipa);
       for (const r of c ? placeRegions(c.place) : ["tongue" as Region]) regions.add(r);
     }
+  }
+  // a secondary articulation (ʷ ˠ ˤ) and devoicing (n̥), on any sound
+  if (a.secondary !== b.secondary) {
+    what.push(`secondary articulation: ${a.secondary ?? "none"} → ${b.secondary ?? "none"}`);
+    for (const sec of [a.secondary, b.secondary]) if (sec) regions.add(sec === "labialized" ? "lips" : "tongue");
+  }
+  if (!!a.devoiced !== !!b.devoiced) {
+    what.push(b.devoiced ? "devoiced (folds apart)" : "voiced again (folds together)");
+    regions.add("larynx");
   }
   // length: an explicit one, or a length mark, that differs by more than a fifth
   if (a.dur !== undefined && b.dur !== undefined && Math.abs(a.dur - b.dur) > 0.2 * Math.max(a.dur, b.dur)) {

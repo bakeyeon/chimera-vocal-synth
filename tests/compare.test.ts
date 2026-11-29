@@ -57,3 +57,13 @@ describe("Compare", () => {
     expect(compare(ko("안녕"), ko("안녕"), inv).diffs).toEqual([]);
   });
 });
+
+describe("Compare: diacritics", () => {
+  test("secondary articulation and devoicing are named, with their articulators", () => {
+    expect(compare(ipa("ka"), ipa("kʷa"), inv).diffs[0].what).toEqual(["secondary articulation: none → labialized"]);
+    expect(compare(ipa("ka"), ipa("kʷa"), inv).regions).toEqual(["lips"]);
+    const d = compare(ipa("ana"), ipa("an\u0325a"), inv);
+    expect(d.diffs[0].what).toEqual(["devoiced (folds apart)"]);
+    expect(d.regions).toEqual(["larynx"]);
+  });
+});
