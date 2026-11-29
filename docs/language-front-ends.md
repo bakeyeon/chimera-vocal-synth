@@ -278,8 +278,8 @@ known to be wrong, with where it was measured:
   following the tone before it, and neighbouring tones leaning on each other, none of which a
   table of citation shapes has.
 - **Aspirated affricates** (q ch c) have a silent gap between the frication and the vowel.
-- **Rhythm is the notes'.** Nothing speaks Mandarin: Speak doesn't read it, and its timing and
-  intonation come with #48.
+- **Rhythm is the notes'.** In a song. Speak reads Mandarin now (below), with the speech duration
+  rules and no tuning of its own: timing and intonation fitted to speakers come with #48.
 - **Live notes** (a key pressed, the plugin) don't sing the closing rhyme.
 
 ## The one format
@@ -422,8 +422,8 @@ three of four comparisons.
   reading). Each new Latin-script language joins `Lang`, the one language setting (#40).
 - **Bends on live notes:** a key pressed in Sing or a note from the plugin (`plan_note_on`) sings
   the note's pitch.
-- **Tones in speech:** Speak doesn't read Mandarin yet; the tones' contours and speech tuning come
-  next, from #48, onto this front end.
+- **Speech tuning:** Speak says Mandarin's tones as contours (below); declination, the neutral
+  tone after the tone before it and neighbouring tones leaning on each other do not exist yet (#48).
 - **Tones in IPA** are read in speech: level diacritics, contours, tone letters, downstep (the next
   two sections). Sung, a note's pitch still wins.
 
@@ -515,3 +515,15 @@ axis), weighted by inverse squared distance (`planner::vowel_at_artic`, `tests/v
 reference it is that vowel; halfway from i to e, F1 337 / 425 / 462 Hz; ɐ moved forward, F2 1408 →
 1656 Hz). The references' open back vowels sit close in F2 (ɑ 1333, ʌ 1200, ɐ 1350 Hz), so moving
 an open vowel backward changes it less than moving it forward.
+
+## Speak reads the song front ends' scripts
+
+Text in Hangul, kana, Cyrillic or Han (with Mandarin's lexicon) in Speak goes through the same front
+ends as Sing (`src/ui/scripts.ts`, `tests/speak-scripts.test.ts`): each syllable's onset, vowel and
+coda in order, words where the front end ends them, a phrase at each breath, said with the speech
+duration rules (not English's). What the front ends decide comes along: Korean's three stop series
+(불 `pul`, 풀 `pʰul`, 뿔 `p˭ul` in the transcription), Mandarin's tones after sandhi, as contours
+(`pinyin_syllable` writes them on the nucleus; a song's note pitch ignores them): 1 ˥, 2 ˧˥, 3 ˨˩˦ at a
+phrase's end and ˨˩ before another syllable, 4 ˥˩, neutral none. Before this Speak said nothing for
+Korean. Not yet: Korean's lower pitch after lax stops and its phrase tones, Japanese pitch accent,
+Mandarin's neutral-tone pitch and its speech timing.

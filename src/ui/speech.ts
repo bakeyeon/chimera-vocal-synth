@@ -5,7 +5,8 @@
 import { create } from "zustand";
 import { inPlugin } from "../audio/pluginBridge.ts";
 import type { BodyMix } from "../wasm/types.ts";
-import { EnglishG2P, MandarinLexicon, turkishPhrases, type Lang, type Phrase } from "../wasm/engine.ts";
+import { EnglishG2P, MandarinLexicon, hasHan, lyricsToSyllables, turkishPhrases, type Lang, type Phrase } from "../wasm/engine.ts";
+import { readsAsSyllables, syllablesToPhrases } from "./scripts.ts";
 import { tokenizeIpa } from "../wasm/engine.ts";
 import { planPhrases, type Plan, type Segment } from "../wasm/engine.ts";
 import { engine } from "../audio/AudioEngine.ts";
@@ -94,8 +95,16 @@ function toneText(s: Segment): string {
 /** a downstep or upstep, written before its vowel */
 const registerText = (s: Segment) => (s.register ? (s.register < 0 ? "ꜜ" : "ꜛ").repeat(Math.abs(s.register)) : "");
 
+/** a stop's aspiration as its front end set it: ʰ aspirated (Korean's long ㅍ, Mandarin's p), ˭ not
+ *  (Korean's tense ㅃ); Korean's briefly aspirated lax ㅂ and English's rule are left plain */
+function aspirationText(s: Segment): string {
+  if (s.aspirated === false) return "˭";
+  if (s.aspirated === true && (s.vot === undefined || s.vot >= 0.07)) return "ʰ";
+  return "";
+}
+
 export function transcribe(phrases: { segments: Segment[]; intonation?: string }[]): string {
-  return phrases.map((p) => p.segments.map((s) => registerText(s) + (s.stress === 1 ? "ˈ" : s.stress === 2 ? "ˌ" : "") + s.ipa + toneText(s) + (s.wordEnd ? " " : "")).join("").trim() + (p.intonation === "question" ? "?" : "")).join(" | ");
+  return phrases.map((p) => p.segments.map((s) => registerText(s) + (s.stress === 1 ? "ˈ" : s.stress === 2 ? "ˌ" : "") + s.ipa + aspirationText(s) + toneText(s) + (s.wordEnd ? " " : "")).join("").trim() + (p.intonation === "question" ? "?" : "")).join(" | ");
 }
 
 export function speakPhrases(phrases: { segments: Segment[]; intonation?: "statement" | "question" | "flat"; pause?: number; words?: string[] }[], o: { body: BodyMix; rate: number; f0: number; englishSpeech?: boolean }): SpokenPlan {
@@ -115,6 +124,10 @@ export async function speakText(text: string, o: { ipa: boolean; lang?: Lang; bo
     phrases = ipaToPhrases(text);
     const at = o.vowelAt;
     if (at) phrases = phrases.map((p) => ({ ...p, segments: p.segments.map((s) => (at(s.ipa) ? { ...s, vowelAt: at(s.ipa) } : s)) }));
+  } else if (readsAsSyllables(text)) {
+    // Hangul, kana, Cyrillic, Han: the song front ends read them (Han needs Mandarin's lexicon)
+    if (hasHan(text)) await zh.load().catch(() => {});
+    phrases = syllablesToPhrases(lyricsToSyllables(text, o.lang ?? "en"));
   } else if (o.lang === "tr") phrases = turkishPhrases(text);
   else {
     try {
@@ -125,7 +138,8 @@ export async function speakText(text: string, o: { ipa: boolean; lang?: Lang; bo
     phrases = g2p.toPhrases(text);
   }
   if (!phrases.length) return null;
-  return speakPhrases(phrases, { ...o, englishSpeech: o.ipa || (o.lang ?? "en") === "en" });
+  // English's duration and aspiration rules only for English words and IPA (as before)
+  return speakPhrases(phrases, { ...o, englishSpeech: o.ipa || (!readsAsSyllables(text) && (o.lang ?? "en") === "en") });
 }
 
 export function stopSpeaking(): void {

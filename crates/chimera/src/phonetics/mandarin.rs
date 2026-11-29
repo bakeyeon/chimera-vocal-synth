@@ -379,10 +379,20 @@ pub fn pinyin_syllable(py: &str, text: &str) -> Option<Syllable> {
         onset.push(Segment { aspirated, vot, dur: onset_dur(ipa, aspirated), ..Segment::new(ipa) });
     }
     onset.extend(glide.iter().map(|g| Segment::new(g)));
+    // the syllable's tone (after sandhi), as Chao's levels, for speech: a song's note sets its own
+    // pitch, so singing never reads them. The third tone is the full dip here; speech shortens it
+    // to ˨˩ before another syllable. The neutral tone (5) has none
+    let (tone, contour) = match t {
+        1 => (Some(5), None),
+        2 => (Some(3), Some(vec![3, 5])),
+        3 => (Some(2), Some(vec![2, 1, 4])),
+        4 => (Some(5), Some(vec![5, 1])),
+        _ => (None, None),
+    };
     Some(Syllable {
         text: text.to_string(),
         onset,
-        nucleus: Segment::new(nucleus),
+        nucleus: Segment { tone, contour, ..Segment::new(nucleus) },
         coda: coda.iter().map(|c| Segment { dur: coda_dur(c), ..Segment::new(c) }).collect(),
         // vowels before -n/-ng are nasalised. (Lighter neutral tones, breath 0.7 on 的 了, sounded
         // more natural but made them harder to recognise in the scramble test, so they stay full.)
