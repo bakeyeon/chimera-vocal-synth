@@ -59,6 +59,10 @@
   --radius-s: 0;
   --radius-m: 0;
   --font: "Hershey", "Archivo", system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif;
+  /* IPA symbols: Hershey has none beyond basic Latin, and the fallbacks it left to drew ʂ ʐ ʝ with
+     hooks too small to tell from s z j, beside a Hershey s z. One face with the whole IPA set,
+     a linguist's own first if installed */
+  --font-ipa: "Charis SIL", "Doulos SIL", "Gentium Plus", "Gentium", "Segoe UI", "Noto Sans", "DejaVu Sans", "Lucida Grande", sans-serif;
   color-scheme: dark;
 }
 
@@ -3418,8 +3422,10 @@ html.in-browser .resize-grip {
    vowel charts set the two side by side (open front a, open back ɑ) */
 .vc-sym,
 .vowel-pad .ipa-other button.ipa,
-.vc-palette .ipa-chip {
-  font-family: "Segoe UI", "Noto Sans", "DejaVu Sans", "Lucida Grande", "Helvetica Neue", sans-serif;
+.vc-palette .ipa-chip,
+.ipa-chart button.ipa,
+.ipa-sub {
+  font-family: var(--font-ipa);
 }
 
 /* hovering a consonant lights its place and manner (both places of w, ɥ, ɕ, ɧ) */
