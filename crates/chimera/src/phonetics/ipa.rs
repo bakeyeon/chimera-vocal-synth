@@ -1,7 +1,8 @@
 //! IPA string → segments (stress ˈ ˌ, length ː, tie bars, affricates, diphthongs, word gaps).
 
-use super::{Secondary, Segment};
+use super::{Release, Secondary, Segment, Tip};
 use super::inventory::{Manner, PhonemeDef, Voicing};
+use crate::anatomy::human::ArticKey;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
@@ -55,6 +56,44 @@ const RAISED: char = '\u{31D}';
 const LOWERED: char = '\u{31E}';
 const ATR: char = '\u{318}';
 const RTR: char = '\u{319}';
+/// the tongue-tip marks on a coronal consonant (`Segment::tip`): dental (bridge below), apical
+/// (inverted bridge below), laminal (square below)
+const DENTAL: char = '\u{32A}';
+const APICAL: char = '\u{33A}';
+const LAMINAL: char = '\u{33B}';
+fn tip_of(c: char) -> Option<Tip> {
+    match c {
+        DENTAL => Some(Tip::Dental),
+        APICAL => Some(Tip::Apical),
+        LAMINAL => Some(Tip::Laminal),
+        _ => None,
+    }
+}
+/// no audible release (left angle above), on a stop
+const UNRELEASED: char = '\u{31A}';
+
+/// a consonant made with the front of the tongue (its tip's place is in its targets)
+fn coronal(ipa: &str) -> bool {
+    consonant(ipa).is_some_and(|c| c.targets.get(ArticKey::TtX).is_some() && c.manner != Manner::Glottal)
+}
+
+/// a stop the lungs' air releases through the mouth (not a nasal, an implosive or a click)
+fn oral_stop(ipa: &str) -> bool {
+    consonant(ipa).is_some_and(|c| c.manner == Manner::Stop && c.airstream.is_none() && c.nasal != Some(true))
+}
+
+/// the nasals written small before a stop for prenasalization (ᵐb ⁿd ᵑg), as their full nasals
+fn prenasal(c: char) -> Option<&'static str> {
+    match c {
+        'ᵐ' => Some("m"),
+        'ⁿ' => Some("n"),
+        'ᵑ' => Some("ŋ"),
+        _ => None,
+    }
+}
+/// how long a prenasalized stop's nasal part lasts (s)
+const PRENASAL_DUR: f64 = 0.045;
+
 fn is_vowel_shift(c: char) -> bool {
     matches!(c, ADVANCED | RETRACTED | CENTRALIZED | MID_CENTRALIZED | RAISED | LOWERED | ATR | RTR)
 }
@@ -366,6 +405,21 @@ fn tokenize(input: &str, gaps: &mut Gaps) -> Vec<Segment> {
             i += 1;
             continue;
         }
+        // a nasal release (tⁿ) or a lateral one (tˡ), on an oral stop; ᵐ ⁿ ᵑ before a consonant
+        // and not after a stop: a prenasalized stop's nasal (ⁿd, as Bantu and Bamileke write it)
+        if ch == 'ⁿ' || ch == 'ˡ' || ch == 'ᵐ' || ch == 'ᵑ' {
+            let after_stop = out.last().is_some_and(|l| oral_stop(&l.ipa) && (ch != 'ˡ' || coronal(&l.ipa)));
+            let before_consonant = s.get(i + 1).is_some_and(|n| consonant(&n.to_string()).is_some() || MULTI.iter().any(|m| starts_with_at(&s, i + 1, m) && consonant(m).is_some()));
+            if (ch == 'ⁿ' || ch == 'ˡ') && after_stop {
+                out.last_mut().unwrap().release = Some(if ch == 'ⁿ' { Release::Nasal } else { Release::Lateral });
+            } else if let (Some(n), true) = (prenasal(ch), before_consonant) {
+                out.push(Segment { ipa: n.into(), dur: Some(PRENASAL_DUR), stress: Some(0), ..Default::default() });
+            } else {
+                gaps.ignore(out.last(), ch);
+            }
+            i += 1;
+            continue;
+        }
         // a breathy-voiced release, on a voiced stop or affricate (Hindi bʱ dʱ gʱ)
         if ch == 'ʱ' {
             match out.last_mut().filter(|l| consonant(&l.ipa).is_some_and(|c| c.voicing == Voicing::Voiced && matches!(c.manner, Manner::Stop | Manner::Affricate))) {
@@ -415,8 +469,11 @@ fn tokenize(input: &str, gaps: &mut Gaps) -> Vec<Segment> {
         // do not model
         let marks_from = i;
         let (mut nasalized, mut breathy, mut tone, mut contour, mut devoiced, mut voiced) = (false, false, None, None, false, false);
+        let (mut tip, mut unreleased) = (None, false);
         let mut shifts: Vec<char> = Vec::new();
         while i < s.len() && is_combining(s[i]) {
+            tip = tip_of(s[i]).or(tip);
+            unreleased |= s[i] == UNRELEASED;
             nasalized |= s[i] == NASALIZED;
             breathy |= s[i] == BREATHY;
             tone = tone_of(s[i]).or(tone);
@@ -442,18 +499,26 @@ fn tokenize(input: &str, gaps: &mut Gaps) -> Vec<Segment> {
             continue;
         }
         let is_v = is_vowel_token(&tok);
+        let tip_read = tip.is_some() && coronal(&tok);
+        let unreleased_read = unreleased && oral_stop(&tok);
         // what is left unread: any mark but a tilde or diaeresis below on a vowel, and the
         // syllabic and non-syllabic marks on any letter (never reported)
         // a ring on a voiceless consonant says what it is already: read, nothing to do
         let unread: String = s[marks_from..i]
             .iter()
             .copied()
-            .filter(|c| !(is_v && (*c == NASALIZED || *c == BREATHY || tone_of(*c).is_some() || contour_of(*c).is_some() || is_vowel_shift(*c))) && !DEVOICED.contains(c) && !(voiced_read && *c == VOICED_MARK) && *c != NONSYLLABIC && *c != SYLLABIC)
+            .filter(|c| !(is_v && (*c == NASALIZED || *c == BREATHY || tone_of(*c).is_some() || contour_of(*c).is_some() || is_vowel_shift(*c))) && !DEVOICED.contains(c) && !(voiced_read && *c == VOICED_MARK) && !(tip_read && tip_of(*c).is_some()) && !(unreleased_read && *c == UNRELEASED) && *c != NONSYLLABIC && *c != SYLLABIC)
             .collect();
         if !unread.is_empty() {
             add(&mut gaps.marked, format!("{tok}{unread}"));
         }
         let mut seg = Segment { ipa: tok, stress: Some(if is_v { stress } else { 0 }), nasalized: (is_v && nasalized).then_some(true), breathy: (is_v && breathy).then_some(true), tone: tone.filter(|_| is_v), ..Default::default() };
+        if tip_read {
+            seg.tip = tip;
+        }
+        if unreleased_read {
+            seg.release = Some(Release::Unreleased);
+        }
         // devoiced: a vowel, or a consonant with a voice to lose (a voiceless one is already)
         if devoiced && (is_v || consonant(&seg.ipa).is_some_and(|c| c.voicing == Voicing::Voiced)) {
             seg.devoiced = Some(true);

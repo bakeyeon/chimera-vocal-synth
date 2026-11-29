@@ -67,9 +67,24 @@ function pitchText(s: Segment): string {
   return s.tone ? `${LEVEL_NAME[s.tone]} ${TONE_LETTER[s.tone]}` : "unmarked";
 }
 
+const TIP_MARK = { dental: "\u032A", apical: "\u033A", laminal: "\u033B" } as const;
+const SECONDARY_MARK = { labialized: "ʷ", velarized: "ˠ", pharyngealized: "ˤ" } as const;
+const RELEASE_MARK = { unreleased: "\u031A", nasal: "ⁿ", lateral: "ˡ" } as const;
+
+/** a consonant's marks as IPA writes them after its letter: the combining ones (tip, ring, no
+ *  audible release) first, then the spacing ones (ʷ ˠ ˤ, ʼ, ⁿ ˡ: kʷʼ) */
+export function markText(s: Segment): string {
+  const combining = (s.tip ? TIP_MARK[s.tip] : "") + (s.devoiced ? "\u0325" : "") + (s.release === "unreleased" ? RELEASE_MARK.unreleased : "");
+  const spacing = (s.secondary ? SECONDARY_MARK[s.secondary] : "") + (s.ejective ? "ʼ" : "") + (s.release && s.release !== "unreleased" ? RELEASE_MARK[s.release] : "");
+  return combining + spacing;
+}
+
+const TIP_NAME = { dental: "dental (against the teeth)", apical: "apical (the tip)", laminal: "laminal (the blade)" } as const;
+const RELEASE_NAME = { unreleased: "unreleased (held, no burst)", nasal: "through the nose", lateral: "at the tongue's sides" } as const;
+
 /** a sound as written in the summary: its symbol with what Speak's transcription adds */
 export function shown(s: Segment): string {
-  const marks = (s.ejective ? "ʼ" : "") + (s.devoiced ? "\u0325" : "") + (s.secondary ? { labialized: "ʷ", velarized: "ˠ", pharyngealized: "ˤ" }[s.secondary] : "");
+  const marks = markText(s);
   const asp = s.aspirated === false ? "˭" : s.aspirated === true && (s.vot === undefined || s.vot >= 0.07) ? "ʰ" : "";
   return s.ipa + marks + asp + (toneText(s) && (s.contour?.length ?? 0) > 1 ? toneText(s) : "");
 }
@@ -152,6 +167,24 @@ function differ(a: Segment, b: Segment, inv: Inventory, same: string[]): Differe
   if (a.secondary !== b.secondary) {
     what.push(`secondary articulation: ${a.secondary ?? "none"} → ${b.secondary ?? "none"}`);
     for (const sec of [a.secondary, b.secondary]) if (sec) regions.add(sec === "labialized" ? "lips" : "tongue");
+  }
+  // the tongue's tip or blade (t̪ t̺ t̻), and how a stop lets go (p̚ tⁿ tˡ)
+  if (a.tip !== b.tip) {
+    what.push(`tongue contact: ${a.tip ? TIP_NAME[a.tip] : "as the sound is"} → ${b.tip ? TIP_NAME[b.tip] : "as the sound is"}`);
+    regions.add("tip");
+  }
+  if (a.release !== b.release) {
+    what.push(`lets go: ${a.release ? RELEASE_NAME[a.release] : "released"} → ${b.release ? RELEASE_NAME[b.release] : "released"}`);
+    for (const r of [a.release, b.release]) {
+      if (r === "nasal") regions.add("velum");
+      if (r === "lateral") regions.add("tip");
+      if (r === "unreleased") {
+        // held at its place, the glottis shut behind it
+        regions.add("larynx");
+        const c = inv.consonants.find((x) => x.ipa === b.ipa);
+        for (const p of c ? placeRegions(c.place) : []) regions.add(p);
+      }
+    }
   }
   if (!!a.devoiced !== !!b.devoiced) {
     what.push(b.devoiced ? "devoiced (folds apart)" : "voiced again (folds together)");

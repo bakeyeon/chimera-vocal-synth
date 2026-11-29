@@ -80,7 +80,9 @@ phrase, which is a simplification). Rendered: 불 99 / 풀 119 / 뿔 118 Hz (mal
 each 90 ms aspiration kept the folds apart through the next short vowel. A front end's aspiration
 now takes at most 55 % of the vowel after it (`MAX_ASPIRATED_SHARE`; English's own, with no `vot`, is
 as before), which leaves a lone syllable's 90 ms whole and gives 타쿠타쿠's vowels their voice
-(mean voicing 0.00 → about 0.4). Not modelled yet: the rest of the phrase's
+(mean voicing 0.00 → about 0.4). A stop coda is unreleased (밥 [pap̚], 국 [kuk̚]: `Segment::release`,
+below), in speech; a coda that moves onto the next syllable is an onset and is released (밥을). Not
+modelled yet: the rest of the phrase's
 tones, longer phrases, and the stiff voice of tense stops. A Korean speaker's ear is still wanted.
 
 ## Japanese
@@ -465,6 +467,34 @@ Contours, tone letters and register (`tests/tones.rs`):
 The case that prompted it: a Fe'fe' (Bamileke) sentence, `sø̀wèn kàʔ lɛ sø̀nù mbí sø̀wèn`, and
 the pairs nú / nù, ní / nì. Before, `è` (one code point once NFC composes it) was an unknown symbol
 and the vowel was dropped. `tests/tones.rs` keeps it, and measures the rendered pair.
+
+## Tongue-tip and release marks in IPA
+
+Speak's IPA reads the marks for which part of the tongue makes a coronal consonant
+(`Segment::tip`, `planner::with_tip`, `tests/tip_and_release.rs`):
+
+- **Dental** `t̪` (bridge below): the contact 0.6 cm forward and down, toward the teeth (θ's and the
+  dental stop's place). **Apical** `t̺` (inverted bridge): the tip raised (curl 0.35). **Laminal**
+  `t̻` (square): the tip down, the blade and the tongue body lifted. On a labial or a velar there is
+  no tip to place, and the mark is reported.
+
+And how a stop lets go (`Segment::release`):
+
+- **Unreleased** `p̚`: the closure held 40 ms past its span and the glottis shut from just before it
+  forms, so nothing is behind it when it opens. Before a pause the glottis never quite seals, and
+  the mouth fills behind the closure while the breath dies away; so the folds open first (60 ms
+  after the span), letting that air back down the trachea, and the lips or tongue after (110 ms).
+  With both at once, or the lips first, the opening popped louder than a plain release. Rendered
+  burst (male, final): p 0.080 → p̚ 0.009, t 0.096 → 0.007, k 0.057 → 0.027. Before another stop
+  (`ak̚ta`) the next closure covers the first's release already, marked or not.
+- **Nasal release** `tⁿ`: the velum lowers at the release while the closure stays on, no aspiration.
+- **Lateral release** `tˡ` (coronal stops): the tongue's sides drop at the release while the tip
+  stays on the ridge.
+- `ᵐ ⁿ ᵑ` before a consonant and not after a stop are a prenasalized stop's nasal (`ⁿd`, as Bantu
+  and Bamileke grammars write it): a 45 ms m, n or ŋ before it.
+
+Compare names them (`tongue contact: … → dental`, `lets go: released → unreleased`) and lights
+the tip, the velum, or the larynx and the place.
 
 ## Reading rules and lengths in Speak
 

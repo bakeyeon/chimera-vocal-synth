@@ -9,8 +9,9 @@
 //! Stops say their own aspiration (Segment::aspirated): aspirated ㅋ ㅌ ㅍ ㅊ are aspirated, and
 //! tense ㄲ ㄸ ㅃ ㅉ are voiceless and unaspirated (the engine has no stiff "fortis" phonation yet).
 //! Lax stops aspirate briefly word-initially and aspirated ones long (Segment::vot); lax stops are
-//! voiced between voiced sounds. In speech a word's first syllable starts low after a lax stop
-//! and high after an aspirated or tense one (the accentual phrase's LH / HH start).
+//! voiced between voiced sounds. A stop coda is unreleased (Segment::release: 밥 [pap̚]). In
+//! speech a word's first syllable starts low after a lax stop and high after an aspirated or tense
+//! one (the accentual phrase's LH / HH start).
 //! ㅈ ㅊ ㅉ are alveolo-palatal [tɕ], and ㅅ ㅆ before [i] or [j] are [ɕ].
 //!
 //! A block may also be typed as its letters, conjoining jamo (decomposed text, NFD): modern ones
@@ -18,7 +19,7 @@
 //! so a block with one isn't read, like any other script no front end reads.
 
 use super::syllables::FrontEnd;
-use super::{Segment, Syllable};
+use super::{Release, Segment, Syllable};
 
 const BASE: u32 = 0xAC00;
 
@@ -320,7 +321,8 @@ pub fn word_syllables(word: &str) -> Vec<Syllable> {
             text: b.text.to_string(),
             onset,
             nucleus: Segment { tone, ..Segment::new(b.vowel) },
-            coda: b.coda.iter().map(|&c| Segment::new(coda_ipa(c))).collect(),
+            // a stop coda is unreleased (밥 [pap̚]): closed and held, the glottis shut behind it
+            coda: b.coda.iter().map(|&c| Segment { release: matches!(c, 'ㄱ' | 'ㄷ' | 'ㅂ').then_some(Release::Unreleased), ..Segment::new(coda_ipa(c)) }).collect(),
             melisma: None,
             word_end: i + 1 == blocks.len(),
             phrase_end: false,

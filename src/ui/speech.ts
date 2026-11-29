@@ -14,6 +14,8 @@ import { engine } from "../audio/AudioEngine.ts";
 import type { Gesture } from "../wasm/types.ts";
 import { ipaPhraseTexts } from "./skipped.ts";
 import { wordSpans, type WordSpan } from "./words.ts";
+// a consonant's marks (tip, ring, release, ʼ, ʷ ˠ ˤ), written back as Compare writes them
+import { markText } from "./compare.ts";
 
 export const g2p = new EnglishG2P();
 /** the Mandarin front end's lexicon, loaded when lyrics first have Han characters */
@@ -103,10 +105,6 @@ function aspirationText(s: Segment): string {
   if (s.aspirated === true && (s.vot === undefined || s.vot >= 0.07)) return "ʰ";
   return "";
 }
-
-/** a secondary articulation and devoicing, written back as their IPA marks */
-const SECONDARY_MARK = { labialized: "ʷ", velarized: "ˠ", pharyngealized: "ˤ" } as const;
-const markText = (s: Segment) => (s.ejective ? "ʼ" : "") + (s.devoiced ? "\u0325" : "") + (s.secondary ? SECONDARY_MARK[s.secondary] : "");
 
 export function transcribe(phrases: { segments: Segment[]; intonation?: string }[]): string {
   return phrases.map((p) => p.segments.map((s) => registerText(s) + (s.stress === 1 ? "ˈ" : s.stress === 2 ? "ˌ" : "") + s.ipa + markText(s) + aspirationText(s) + toneText(s) + (s.wordEnd ? " " : "")).join("").trim() + (p.intonation === "question" ? "?" : "")).join(" | ");

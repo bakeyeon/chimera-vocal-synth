@@ -50,8 +50,8 @@ fn order_is_input_order_and_each_item_once() {
     // tone letters with no vowel before them to sit on are reported, as the run written
     assert_eq!(skipped_ipa("˩a˥˩˥a˩ ˥˧").unknown, strs(&["˩"]));
     assert_eq!(skipped_ipa("n˥˧").unknown, strs(&["˥˧"]));
-    let r = skipped_ipa("n̺ n̺ a n̺ aʲ aʲ");
-    assert_eq!(r.ignored_marks, strs(&["n̺", "aʲ"]));
+    let r = skipped_ipa("n̼ n̼ a n̼ aʲ aʲ");
+    assert_eq!(r.ignored_marks, strs(&["n̼", "aʲ"]));
 }
 
 #[test]
@@ -74,9 +74,9 @@ fn the_syllabic_and_non_syllabic_marks_are_not_reported() {
 
 #[test]
 fn a_syllabic_mark_is_not_shown_beside_a_mark_that_is_reported() {
-    // n + apical mark + syllabic mark reports the apical mark only
-    assert_eq!(skipped_ipa("n\u{33A}\u{329}").ignored_marks, strs(&["n\u{33A}"]));
-    assert_eq!(skipped_ipa("n\u{329}\u{33A}").ignored_marks, strs(&["n\u{33A}"]));
+    // n + linguolabial mark + syllabic mark reports the linguolabial mark only
+    assert_eq!(skipped_ipa("n\u{33C}\u{329}").ignored_marks, strs(&["n\u{33C}"]));
+    assert_eq!(skipped_ipa("n\u{329}\u{33C}").ignored_marks, strs(&["n\u{33C}"]));
     // an unknown letter is still reported, without the mark
     assert_eq!(skipped_ipa("\u{2AD}\u{329}").unknown, strs(&["\u{2AD}"]));
 }
@@ -84,14 +84,14 @@ fn a_syllabic_mark_is_not_shown_beside_a_mark_that_is_reported() {
 #[test]
 fn marks_that_are_not_modelled_or_cannot_apply_are_reported_with_their_letter() {
     // a devoicing ring and a nasal tilde on a consonant are not modelled
-    assert_eq!(skipped_ipa("n\u{33A}").ignored_marks, strs(&["n\u{33A}"]));
+    assert_eq!(skipped_ipa("n\u{33C}").ignored_marks, strs(&["n\u{33C}"]));
     assert_eq!(skipped_ipa("m\u{303}").ignored_marks, strs(&["m\u{303}"]));
     // ʲ after a vowel, ʱ after a voiceless stop, and a vowel mark on a consonant after a length mark
     assert_eq!(skipped_ipa("aʲ").ignored_marks, strs(&["aʲ"]));
     assert_eq!(skipped_ipa("pʱ").ignored_marks, strs(&["pʱ"]));
     assert_eq!(skipped_ipa("mː\u{303}").ignored_marks, strs(&["m\u{303}"]));
     // the letter is still said: nothing else is reported
-    let r = skipped_ipa("n\u{33A}a");
+    let r = skipped_ipa("n\u{33C}a");
     assert!(r.unknown.is_empty() && r.no_sound.is_empty(), "{r:?}");
     // a mark with nothing before it to carry it
     assert_eq!(skipped_ipa("ʲa").ignored_marks, strs(&["ʲ"]));
@@ -105,14 +105,14 @@ fn structure_is_not_a_skipped_symbol() {
 
 #[test]
 fn the_three_kinds_together() {
-    // ɔ̃ and ʰ are read; n̺ keeps its letter and loses its apical mark; ʏ is a letter the tokenizer accepts
+    // ɔ̃ and ʰ are read; n̼ keeps its letter and loses its linguolabial mark; ʏ is a letter the tokenizer accepts
     // and, today, no body has a calibrated vowel for (what it is now is whatever `skipped_ipa("ʏ")`
     // says, so this holds when it gets one)
     let lone = skipped_ipa("ʏ");
-    let r = skipped_ipa("bɔ̃ʒuʁ n̺ pʰa ʏ");
-    assert_eq!(r, SkippedIpa { unknown: vec![], no_sound: lone.no_sound, ignored_marks: strs(&["n\u{33A}"]) });
-    let r = skipped_ipa("A n̺ ˥ ʏ");
-    assert_eq!((r.unknown, r.ignored_marks), (strs(&["A", "˥"]), strs(&["n\u{33A}"])));
+    let r = skipped_ipa("bɔ̃ʒuʁ n̼ pʰa ʏ");
+    assert_eq!(r, SkippedIpa { unknown: vec![], no_sound: lone.no_sound, ignored_marks: strs(&["n\u{33C}"]) });
+    let r = skipped_ipa("A n̼ ˥ ʏ");
+    assert_eq!((r.unknown, r.ignored_marks), (strs(&["A", "˥"]), strs(&["n\u{33C}"])));
 }
 
 /// The "no sound" kind is derived from the tokenizer's symbols and the planner's vowel table and
@@ -152,8 +152,8 @@ fn no_sound_is_derived_not_listed() {
 
 #[test]
 fn warnings_make_one_line_per_kind() {
-    let r = skipped_ipa("ɕaʬ n̺");
-    assert_eq!(r.warnings(), ["not said: ʬ", "mark ignored: n̺"]);
+    let r = skipped_ipa("ɕaʬ n̼");
+    assert_eq!(r.warnings(), ["not said: ʬ", "mark ignored: n̼"]);
     assert!(skipped_ipa("ʏ").warnings().is_empty());
     let no_sound = SkippedIpa { no_sound: vec!["x".into()], ..Default::default() };
     assert_eq!(no_sound.warnings(), ["no sound yet: x"]);

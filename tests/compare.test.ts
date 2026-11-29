@@ -8,7 +8,7 @@ import { initEngine } from "./harness.ts";
 await initEngine();
 const { CONSONANTS, VOWELS, lyricsToSyllables, tokenizeIpa } = await import("../src/wasm/engine.ts");
 const { syllablesToPhrases } = await import("../src/ui/scripts.ts");
-const { compare } = await import("../src/ui/compare.ts");
+const { compare, markText, shown } = await import("../src/ui/compare.ts");
 
 const inv = { consonants: CONSONANTS, vowels: VOWELS };
 const ko = (t: string) => syllablesToPhrases(lyricsToSyllables(t)).flatMap((p) => p.segments);
@@ -74,5 +74,31 @@ describe("Compare: airstreams", () => {
     expect(compare(ipa("ka"), ipa("kʼa"), inv).regions).toEqual(["larynx"]);
     expect(compare(ipa("ba"), ipa("ɓa"), inv).diffs[0].what).toContain("airstream: pulmonic → implosive");
     expect(compare(ipa("ta"), ipa("ǃa"), inv).diffs[0].what).toContain("airstream: pulmonic → click");
+  });
+});
+
+describe("Compare: tongue tip and release", () => {
+  test("dental against alveolar, unreleased against released, a nasal release", () => {
+    expect(compare(ipa("ta"), ipa("t̪a"), inv).diffs[0].what).toEqual(["tongue contact: as the sound is → dental (against the teeth)"]);
+    expect(compare(ipa("ta"), ipa("t̪a"), inv).regions).toEqual(["tip"]);
+    const u = compare(ipa("ap"), ipa("ap̚"), inv);
+    expect(u.diffs[0].what).toEqual(["lets go: released → unreleased (held, no burst)"]);
+    expect(u.regions).toEqual(["lips", "larynx"]);
+    expect(compare(ipa("ata"), ipa("atⁿa"), inv).regions).toEqual(["velum"]);
+  });
+
+  test("the marks are written back after the letter: combining first, then spacing", () => {
+    expect(markText(ipa("t̺a")[0])).toBe("̺");
+    expect(markText(ipa("tⁿa")[0])).toBe("ⁿ");
+    expect(markText(ipa("p̚")[0])).toBe("̚");
+    expect(markText(ipa("kʷʼa")[0])).toBe("ʷʼ");
+  });
+
+  test("Korean stop codas are unreleased: 밥 [pap̚], 국 [kuk̚]; 밤 is not", () => {
+    expect(ko("밥").map(shown).join("")).toBe("pap̚");
+    expect(ko("국").at(-1)?.release).toBe("unreleased");
+    expect(ko("밤").at(-1)?.release).toBeUndefined();
+    // a coda that moves onto the next syllable is an onset, released: 밥을 [pa.bɯl]
+    expect(ko("밥을").find((s) => s.ipa === "b")?.release).toBeUndefined();
   });
 });

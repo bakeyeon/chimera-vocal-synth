@@ -102,6 +102,38 @@ pub struct Segment {
     /// the larynx raised behind the closure, no aspiration. None or false: the lungs' air
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ejective: Option<bool>,
+    /// which part of the tongue's front makes a coronal consonant's contact (IPA bridge below t̪,
+    /// inverted bridge t̺, square t̻). None: the consonant's own
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tip: Option<Tip>,
+    /// how a stop lets go (IPA ̚ no audible release, ⁿ through the nose, ˡ at the tongue's sides).
+    /// None: the closure opens into what follows
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<Release>,
+}
+
+/// The part of the tongue a coronal consonant is made with (`Segment::tip`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Tip {
+    /// t̪: against the upper teeth
+    Dental,
+    /// t̺: with the very tip, raised
+    Apical,
+    /// t̻: with the blade, the tip down
+    Laminal,
+}
+
+/// How a stop is released (`Segment::release`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Release {
+    /// p̚: the closure held and let go silently, the glottis shut behind it (Korean's 밥, English's "apt")
+    Unreleased,
+    /// tⁿ: the velum lowers while the mouth stays shut, the air out through the nose
+    Nasal,
+    /// tˡ: the tongue's sides drop while its tip stays on the ridge
+    Lateral,
 }
 
 /// A consonant's secondary articulation (`Segment::secondary`).

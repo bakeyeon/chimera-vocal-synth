@@ -9,7 +9,7 @@
 use super::durations::{SegInfo, speech_durations};
 use super::inventory::{Airstream, Glottal, Manner, PhonemeDef, Voicing, dental_closure, phoneme};
 use super::syllables::is_english_onset;
-use super::{Intonation, Plan, PlannedSegment, Secondary, Segment};
+use super::{Intonation, Plan, PlannedSegment, Release, Secondary, Segment, Tip};
 use crate::anatomy::human::{ArticKey, ArticPatch, BodyMix, BodyName};
 use crate::control::score::{ControlKey, Gesture, Targets};
 use crate::math::{js_max, js_min, js_round};
@@ -317,6 +317,8 @@ pub struct TimedSegment<'a> {
     pub secondary: Option<Secondary>,
     pub devoiced: Option<bool>,
     pub ejective: Option<bool>,
+    pub tip: Option<Tip>,
+    pub release: Option<Release>,
 }
 
 /// What [`plan_timed`] returns besides the gestures.
@@ -357,6 +359,10 @@ struct Seg<'a> {
     devoiced: Option<bool>,
     /// an ejective: see `Segment::ejective`
     ejective: Option<bool>,
+    /// the tongue's tip or blade: see `Segment::tip`
+    tip: Option<Tip>,
+    /// how a stop lets go: see `Segment::release`
+    release: Option<Release>,
 }
 
 /// glottal abduction of breathy voice: /ɦ/'s, a gap the folds still vibrate across
@@ -464,6 +470,8 @@ pub fn plan_utterance(input: &[Segment], o: &PlanOptions) -> Plan {
             secondary: s.secondary,
             devoiced: s.devoiced,
             ejective: s.ejective,
+            tip: s.tip,
+            release: s.release,
         }
     });
     let mut gestures = Vec::new();
@@ -500,10 +508,10 @@ pub fn plan_timed<'a>(input: impl Iterator<Item = TimedSegment<'a>>, o: &PlanOpt
                     _ => (s.tone, None),
                 };
                 let register = if i == 0 { s.register } else { None };
-                segs.push(Seg { ipa: p, dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: i > 0, aspirated: None, vot: None, nasalized: s.nasalized, palatalized: None, breathy: s.breathy, glide: None, tone, contour, register, vowel_at: None, secondary: None, devoiced: s.devoiced, ejective: None });
+                segs.push(Seg { ipa: p, dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: i > 0, aspirated: None, vot: None, nasalized: s.nasalized, palatalized: None, breathy: s.breathy, glide: None, tone, contour, register, vowel_at: None, secondary: None, devoiced: s.devoiced, ejective: None, tip: None, release: None });
             }
         } else {
-            segs.push(Seg { ipa: s.ipa, dur: s.dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: false, aspirated: s.aspirated, vot: s.vot, nasalized: s.nasalized, palatalized: s.palatalized, breathy: s.breathy, glide: s.glide, tone: s.tone, contour: s.contour, register: s.register, vowel_at: s.vowel_at, secondary: s.secondary, devoiced: s.devoiced, ejective: s.ejective });
+            segs.push(Seg { ipa: s.ipa, dur: s.dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: false, aspirated: s.aspirated, vot: s.vot, nasalized: s.nasalized, palatalized: s.palatalized, breathy: s.breathy, glide: s.glide, tone: s.tone, contour: s.contour, register: s.register, vowel_at: s.vowel_at, secondary: s.secondary, devoiced: s.devoiced, ejective: s.ejective, tip: s.tip, release: s.release });
         }
     }
     for s in segs.iter_mut() {
@@ -511,7 +519,10 @@ pub fn plan_timed<'a>(input: impl Iterator<Item = TimedSegment<'a>>, o: &PlanOpt
         if v.is_some() {
             s.vowel = v;
         } else {
-            s.def = phoneme(s.ipa, body);
+            s.def = phoneme(s.ipa, body).map(|d| match s.tip {
+                Some(tip) => with_tip(d, tip),
+                None => d,
+            });
         }
     }
     for i in 0..segs.len() {
@@ -592,6 +603,13 @@ pub fn plan_timed<'a>(input: impl Iterator<Item = TimedSegment<'a>>, o: &PlanOpt
             // The delay leaves the closure 30 ms before its release (its 10 ms minimum hold and
             // its ~20 ms early release), so a short sung stop isn't pushed past its own end.
             Manner::Stop if pre_placed_behind_closure(&segs, i) => add_oral(&def.targets, t0 + js_min(PLACED_CLOSURE_DELAY, js_max(0.0, dur - 0.03)), t1, 1.55, def.ipa),
+            Manner::Stop if s.release.is_some() => {
+                // an unreleased stop before a pause stays shut until the breath has died away and
+                // the folds have let the mouth's air go (UNRELEASED_FINAL_SEAL)
+                let final_unreleased = s.release == Some(Release::Unreleased) && segs.get(i + 1).is_none_or(|n| n.ipa == "_");
+                let hold = if final_unreleased { UNRELEASED_FINAL_HOLD } else { RELEASE_HOLD };
+                add_oral(&def.targets, t0 + js_min(stop_closure_delay(def.place, prev_seg), js_max(0.0, dur - 0.03)), t1 + hold, 1.55, def.ipa)
+            }
             Manner::Stop => add_oral(&def.targets, t0 + js_min(stop_closure_delay(def.place, prev_seg), js_max(0.0, dur - 0.03)), t1, 1.55, def.ipa),
             Manner::Nasal => add_oral(&def.targets, t0 + js_min(nasal_closure_delay(def.place), js_max(0.0, dur - 0.03)), t1, 1.55, def.ipa),
             Manner::Tap => add_oral(&def.targets, t0, t1, 2.8, def.ipa),
@@ -673,6 +691,23 @@ pub fn plan_timed<'a>(input: impl Iterator<Item = TimedSegment<'a>>, o: &PlanOpt
             let folds = Gesture::new(t0, t1 + 0.02, 0.02, 0.03, 6.0, one(ControlKey::ABDUCTION, 0.22)).label("click");
             voiced_again = folds.end();
             gestures.push(folds);
+        } else if s.release == Some(Release::Unreleased) && def.manner == Manner::Stop {
+            // unreleased (Korean's 밥, English's "apt"): the folds shut as the closure forms and stay
+            // shut until after it opens, so no air is behind it and its opening is silent (before
+            // a pause, see UNRELEASED_FINAL_SEAL)
+            if def.voicing == Voicing::Voiceless {
+                let before_pause = segs.get(i + 1).is_none_or(|n| n.ipa == "_");
+                let until = t1 + if before_pause { UNRELEASED_FINAL_SEAL } else { RELEASE_HOLD + 0.01 };
+                let seal = Gesture::new(t0 - 0.01, until, 0.015, 0.03, 8.0, one(ControlKey::CLOSURE, 1.0)).label("unreleased");
+                voiced_again = seal.end();
+                gestures.push(seal);
+            }
+        } else if def.voicing == Voicing::Voiceless && s.release.is_some() && def.manner == Manner::Stop {
+            // a nasal or lateral release: the folds apart for the closure only, together again as
+            // the air finds its way out by the nose or the sides, with no aspiration after it
+            let g = Gesture::new(t0 + 0.25 * dur, t1, 0.035, 0.02, 6.0, one(ControlKey::ABDUCTION, 0.22)).label("release");
+            voiced_again = g.end();
+            gestures.push(g);
         } else if def.voicing == Voicing::Voiceless {
             if def.manner == Manner::Affricate && s.aspirated.is_none() && s.vot.is_none() {
                 // apart from the closure on, and together again as the frication ends: in an
@@ -742,6 +777,13 @@ pub fn plan_timed<'a>(input: impl Iterator<Item = TimedSegment<'a>>, o: &PlanOpt
         // air behind the closure rarefies
         if def.airstream == Some(Airstream::Implosive) {
             gestures.push(Gesture::new(t0, t1, 0.03, 0.04, 40.0, artic_targets(&ArticPatch::default().with(ArticKey::Larynx, IMPLOSIVE_LARYNX))).label("implosive"));
+        }
+        // a nasal release (tⁿ): the velum lowers at the release while the mouth is still shut; a
+        // lateral one (tˡ): the sides of the tongue drop while the tip is still on the ridge
+        match s.release {
+            Some(Release::Nasal) if def.manner == Manner::Stop => gestures.push(Gesture::new(t1 - 0.01, t1 + RELEASE_HOLD + 0.02, 0.02, 0.03, 4.0, one(ArticKey::Velum, 0.45)).label("nasal release")),
+            Some(Release::Lateral) if def.manner == Manner::Stop => gestures.push(Gesture::new(t1 - 0.01, t1 + RELEASE_HOLD + 0.02, 0.012, 0.03, 40.0, artic_targets(&ArticPatch::default().with(ArticKey::Lateral, 1.0))).label("lateral release")),
+            _ => {}
         }
         // a secondary articulation (ʷ ˠ ˤ), held like palatalization's tongue body: from the
         // consonant's start until the voice returns, on the coordinates it doesn't use itself
@@ -1012,6 +1054,45 @@ fn place_rank(place: &str) -> Option<u8> {
 /// How much later a pre-placed closure behind another stop's closure is aimed (s): the time its
 /// shorter travel saves, so it seals as the front closure opens.
 const PLACED_CLOSURE_DELAY: f64 = 0.025;
+/// how long past its span a stop with a release of its own (`Segment::release`) keeps its closure (s)
+const RELEASE_HOLD: f64 = 0.04;
+/// how long past its span an unreleased stop before a pause keeps the glottis shut (s), and its
+/// closure: the glottis never seals tight, so the mouth fills behind the closure while the breath
+/// dies away. The folds open once it has (the mouth's air goes back down the trachea), and the
+/// lips or tongue let go after that, onto air at rest; with the two together the opening popped
+const UNRELEASED_FINAL_SEAL: f64 = 0.06;
+const UNRELEASED_FINAL_HOLD: f64 = 0.11;
+
+/// A coronal consonant made with another part of the tongue's front (`Segment::tip`): dental moves
+/// the contact forward and down onto the teeth (toward θ's and the dental stop's place), apical
+/// raises the tip, laminal keeps the tip down and lifts the blade. Not a coronal: as it is.
+pub fn with_tip(mut d: PhonemeDef, tip: Tip) -> PhonemeDef {
+    let (Some(x), Some(y)) = (d.targets.get(ArticKey::TtX), d.targets.get(ArticKey::TtY)) else { return d };
+    match tip {
+        Tip::Dental => {
+            d.targets.set(ArticKey::TtX, x + 0.6);
+            d.targets.set(ArticKey::TtY, y - 0.6);
+            if d.place == "alveolar" {
+                d.place = "dental";
+            }
+        }
+        Tip::Apical => {
+            let curl = d.targets.get(ArticKey::TtCurl).unwrap_or(0.0);
+            d.targets.set(ArticKey::TtCurl, curl.max(0.35));
+            d.targets.set(ArticKey::TtY, y + 0.1);
+        }
+        Tip::Laminal => {
+            d.targets.set(ArticKey::TtCurl, 0.0);
+            d.targets.set(ArticKey::TtX, x - 0.15);
+            if d.targets.get(ArticKey::TbY).is_none() {
+                d.targets.set(ArticKey::TbX, 3.4);
+                d.targets.set(ArticKey::TbY, 7.6);
+            }
+        }
+    }
+    d
+}
+
 /// How high an ejective's larynx rises behind its closure (the beatbox kick's highest)
 const EJECTIVE_LARYNX: f64 = 1.6;
 /// How far an implosive's larynx drops through its closure

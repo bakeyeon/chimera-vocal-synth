@@ -187,6 +187,10 @@ export interface Segment {
   devoiced?: boolean;
   /** an ejective (IPA ʼ): the glottis sealed, the larynx raised behind the closure */
   ejective?: boolean;
+  /** the part of the tongue a coronal consonant is made with: dental t̪, apical t̺, laminal t̻ */
+  tip?: "dental" | "apical" | "laminal";
+  /** how a stop lets go: unreleased p̚ (held, silent), nasal tⁿ (through the nose), lateral tˡ (at the sides) */
+  release?: "unreleased" | "nasal" | "lateral";
   /** a vowel said at this place on the vowel chart: [height 0 close … 1 open, backness 0 front … 1 back, rounding 0 … 1] */
   vowelAt?: [number, number, number];
 }
