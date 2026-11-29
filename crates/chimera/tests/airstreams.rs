@@ -59,15 +59,27 @@ fn an_implosive_keeps_its_voice_through_the_closure() {
 #[test]
 fn clicks_pop() {
     let (_, t_peak, _) = heard("ˈata", "t");
-    for c in ["ǃ", "ǀ", "ǂ"] {
+    for c in ["ǃ", "ǀ", "ǂ", "ǁ"] {
         let (voicing, peak, _) = heard(&format!("ˈa{c}a"), c);
         println!("{c} peak {peak:.3} (t {t_peak:.3}), closure voicing {voicing:.2}");
         assert!(peak > t_peak, "{c}: {peak} vs {t_peak}");
         assert!(voicing < 0.1);
     }
-    // the bilabial and (sealed) lateral clicks pop too, more quietly
-    for c in ["ʘ", "ǁ"] {
-        let (_, peak, _) = heard(&format!("ˈa{c}a"), c);
-        assert!(peak > 0.03, "{c}: {peak}");
-    }
+    // the bilabial click pops too, more quietly
+    let (_, peak, _) = heard("ˈaʘa", "ʘ");
+    assert!(peak > 0.03, "ʘ: {peak}");
+}
+
+/// pʼ: the whole mouth was behind the lips, with the vowel's open jaw, and the piston's squeeze
+/// burst at a fifth of p's (0.022 vs 0.121). The jaw raised under the closure and the lips snapped
+/// open, as the beatbox's kick does, give it 0.091; tʼ and kʼ, with little air behind them, are as
+/// they were.
+#[test]
+fn a_labial_ejective_bursts_too() {
+    let (_, p_peak, p_after) = heard("ˈapa", "p");
+    let (voicing, e_peak, e_after) = heard("ˈapʼa", "p");
+    println!("p peak {p_peak:.3} after {p_after:.3}; pʼ peak {e_peak:.3} after {e_after:.3}");
+    assert!(e_peak > 0.6 * p_peak, "{e_peak} vs {p_peak}");
+    assert!(e_after < 0.5 * p_after);
+    assert!(voicing < 0.1);
 }

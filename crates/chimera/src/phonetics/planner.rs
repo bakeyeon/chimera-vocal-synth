@@ -511,7 +511,7 @@ pub fn plan_timed<'a>(input: impl Iterator<Item = TimedSegment<'a>>, o: &PlanOpt
                 segs.push(Seg { ipa: p, dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: i > 0, aspirated: None, vot: None, nasalized: s.nasalized, palatalized: None, breathy: s.breathy, glide: None, tone, contour, register, vowel_at: None, secondary: None, devoiced: s.devoiced, ejective: None, tip: None, release: None });
             }
         } else {
-            segs.push(Seg { ipa: s.ipa, dur: s.dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: false, aspirated: s.aspirated, vot: s.vot, nasalized: s.nasalized, palatalized: s.palatalized, breathy: s.breathy, glide: s.glide, tone: s.tone, contour: s.contour, register: s.register, vowel_at: s.vowel_at, secondary: s.secondary, devoiced: s.devoiced, ejective: s.ejective, tip: s.tip, release: s.release });
+            segs.push(Seg { ipa: s.ipa, dur: s.dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: false, aspirated: s.aspirated, vot: s.vot, nasalized: s.nasalized, palatalized: s.palatalized, breathy: s.breathy, glide: s.glide, tone: s.tone, contour: s.contour, register: s.register, vowel_at: s.vowel_at, secondary: s.secondary, devoiced: s.devoiced, ejective: s.ejective, tip: s.tip, release: s.release.or(own_release(s.ipa)) });
         }
     }
     for s in segs.iter_mut() {
@@ -594,6 +594,8 @@ pub fn plan_timed<'a>(input: impl Iterator<Item = TimedSegment<'a>>, o: &PlanOpt
         let Some(def) = s.def.as_ref() else { continue };
         let next_vowel = i < segs.len() - 1 && segs[i + 1].vowel.is_some();
         let prev_seg = if i > 0 { Some(&segs[i - 1]) } else { None };
+        // this segment's own gestures start here (an ejective snaps its closure open, below)
+        let own_from = gestures.len();
         let mut add_oral = |tg: &ArticPatch, a: f64, b: f64, speed: f64, label: &str| oral_gestures_into(def, tg, a, b, speed, label, gestures);
         match def.manner {
             // a stop that closes behind another stop's closure, its articulator already placed by
@@ -677,6 +679,17 @@ pub fn plan_timed<'a>(input: impl Iterator<Item = TimedSegment<'a>>, o: &PlanOpt
             let mut piston = Gesture::new(t1 - 0.07, t1 + 0.004, 0.03, 0.08, 40.0, artic_targets(&ArticPatch::default().with(ArticKey::Larynx, EJECTIVE_LARYNX))).label("ejective");
             piston.speed = Some(3.0);
             gestures.push(piston);
+            // at the lips, as the kick does: the jaw raised under the closure, so the air the piston
+            // squeezes is a small mouthful (with the vowel's open jaw the whole mouth was behind the
+            // lips and pʼ burst at a fifth of p's), and the closure snapped open. Not further back:
+            // tʼ and kʼ have little air behind them already, and the raised jaw weakened them
+            if def.place.contains("labial") {
+                gestures.push(Gesture::new(t0 - 0.02, t1, 0.03, 0.03, EJECTIVE_JAW_STRENGTH, artic_targets(&ArticPatch::default().with(ArticKey::Jaw, EJECTIVE_JAW))).label("ejective"));
+                for g in gestures[own_from..].iter_mut().filter(|g| g.strength >= 40.0 && g.label_str() == def.ipa) {
+                    g.speed = Some(EJECTIVE_SNAP);
+                    g.ramp_out = 0.01;
+                }
+            }
         } else if def.airstream == Some(Airstream::Click) {
             // a click (the beatbox's tongue click): the back of the tongue seals low against the
             // velum behind the front closure, leaving a pocket, and the dorsum hollows it just
@@ -782,7 +795,9 @@ pub fn plan_timed<'a>(input: impl Iterator<Item = TimedSegment<'a>>, o: &PlanOpt
         // lateral one (tˡ): the sides of the tongue drop while the tip is still on the ridge
         match s.release {
             Some(Release::Nasal) if def.manner == Manner::Stop => gestures.push(Gesture::new(t1 - 0.01, t1 + RELEASE_HOLD + 0.02, 0.02, 0.03, 4.0, one(ArticKey::Velum, 0.45)).label("nasal release")),
-            Some(Release::Lateral) if def.manner == Manner::Stop => gestures.push(Gesture::new(t1 - 0.01, t1 + RELEASE_HOLD + 0.02, 0.012, 0.03, 40.0, artic_targets(&ArticPatch::default().with(ArticKey::Lateral, 1.0))).label("lateral release")),
+            // quick, as a release is: at the side channel's own speed a click's pocket leaked out
+            // over ~40 ms and made no pop
+            Some(Release::Lateral) if def.manner == Manner::Stop => gestures.push(Gesture::new(t1, t1 + RELEASE_HOLD + 0.02, 0.002, 0.03, 40.0, artic_targets(&ArticPatch::default().with(ArticKey::Lateral, 1.0))).speed(LATERAL_RELEASE_SPEED).label("lateral release")),
             _ => {}
         }
         // a secondary articulation (ʷ ˠ ˤ), held like palatalization's tongue body: from the
@@ -1054,6 +1069,14 @@ fn place_rank(place: &str) -> Option<u8> {
 /// How much later a pre-placed closure behind another stop's closure is aimed (s): the time its
 /// shorter travel saves, so it seals as the front closure opens.
 const PLACED_CLOSURE_DELAY: f64 = 0.025;
+/// a sound's own release, when its symbol says it: the lateral click ǁ lets go at the tongue's
+/// sides, its tip still on the ridge (as tˡ does), so the pocket pops out sideways
+fn own_release(ipa: &str) -> Option<Release> {
+    (ipa == "ǁ").then_some(Release::Lateral)
+}
+
+/// how much faster than its own speed the side channel opens for a lateral release
+const LATERAL_RELEASE_SPEED: f64 = 6.0;
 /// how long past its span a stop with a release of its own (`Segment::release`) keeps its closure (s)
 const RELEASE_HOLD: f64 = 0.04;
 /// how long past its span an unreleased stop before a pause keeps the glottis shut (s), and its
@@ -1093,6 +1116,11 @@ pub fn with_tip(mut d: PhonemeDef, tip: Tip) -> PhonemeDef {
     d
 }
 
+/// An ejective's jaw under its closure, how firmly it is held there, and how fast its closure
+/// snaps open (the beatbox kick's)
+const EJECTIVE_JAW: f64 = 0.3;
+const EJECTIVE_JAW_STRENGTH: f64 = 10.0;
+const EJECTIVE_SNAP: f64 = 3.5;
 /// How high an ejective's larynx rises behind its closure (the beatbox kick's highest)
 const EJECTIVE_LARYNX: f64 = 1.6;
 /// How far an implosive's larynx drops through its closure
@@ -1185,8 +1213,10 @@ pub fn oral_gestures_into(def: &PhonemeDef, tg: &ArticPatch, a: f64, b: f64, spe
     if !dom.is_empty() {
         out.push(Gesture::new(a - early, js_max(a + 0.01, b - lead), 0.03, if body_only { 0.03 } else { 0.018 }, 40.0, artic_targets(&dom)).speed(sp).release_hold(0.045).label(label));
     }
-    // alveolars front the tongue body during the closure (the alveolar F2 locus, ~1.8 kHz)
-    let alveolar = def.place == "alveolar" && tg.get(ArticKey::TbX).is_none() && matches!(def.manner, Manner::Stop | Manner::Nasal | Manner::Fricative | Manner::Affricate | Manner::Tap);
+    // alveolars front the tongue body during the closure (the alveolar F2 locus, ~1.8 kHz); not a
+    // click's, whose tongue body is the back of its sealed pocket (fronted, it shrank the pocket
+    // of the alveolar ǁ and left its release a faint click 40 ms late)
+    let alveolar = def.place == "alveolar" && def.airstream != Some(Airstream::Click) && tg.get(ArticKey::TbX).is_none() && matches!(def.manner, Manner::Stop | Manner::Nasal | Manner::Fricative | Manner::Affricate | Manner::Tap);
     if alveolar {
         out.push(Gesture::new(a, b, 0.05, 0.05, 1.2, Targets::default().with(ArticKey::TbX, 3.2).with(ArticKey::TbY, 7.4)).label(label));
     }

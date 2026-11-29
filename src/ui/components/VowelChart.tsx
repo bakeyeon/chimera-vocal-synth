@@ -31,6 +31,81 @@ export function vowelPlace(sym: string, place: [number, number, number | null] |
   return place ? [place[0], place[1], place[2] ?? own[2]] : own;
 }
 
+/** where the IPA chart draws each vowel, [height, backness]: the voice's calibrated places are a
+ *  speaker's and crowd some symbols together (ə ɜ ɞ, a ɶ), so the chart to learn from is the
+ *  textbook's. Near-close and near-open on the lines between. The sound is still the voice's own. */
+const IPA_PLACE: Record<string, [number, number]> = {
+  i: [0, 0], y: [0, 0], ɨ: [0, 0.5], ʉ: [0, 0.5], ɯ: [0, 1], u: [0, 1],
+  ɪ: [1 / 6, 0.22], ʏ: [1 / 6, 0.22], ʊ: [1 / 6, 0.8],
+  e: [1 / 3, 0], ø: [1 / 3, 0], ɘ: [1 / 3, 0.5], ɵ: [1 / 3, 0.5], ɤ: [1 / 3, 1], o: [1 / 3, 1],
+  ə: [1 / 2, 0.5],
+  ɛ: [2 / 3, 0], œ: [2 / 3, 0], ɜ: [2 / 3, 0.5], ɞ: [2 / 3, 0.5], ʌ: [2 / 3, 1], ɔ: [2 / 3, 1],
+  æ: [5 / 6, 0], ɐ: [5 / 6, 0.5],
+  a: [1, 0], ɶ: [1, 0], ɑ: [1, 1], ɒ: [1, 1],
+};
+
+/** the vowels off the plain chart: rhotic ɝ ɚ, Mandarin's apical ɿ ʅ */
+const OFF_CHART = VOWELS.filter((v) => [...v.ipa].length === 1 && !REF.has(v.ipa));
+
+/**
+ * Every vowel the voice says, on the IPA vowel chart: choose one to hear it on its own, or, while
+ * marking a language's inventory, to put it in the language or take it out. A language's own
+ * vowels stand out and the rest step back, as on the consonant chart.
+ */
+export function VowelPad(props: { onPad: (sym: string) => void; inventory: Map<string, unknown>; marking: boolean; onMark: (sym: string) => void; now: string | null }) {
+  const { inventory, marking, now } = props;
+  const cls = (sym: string) => (sym === now ? " now" : "") + (inventory.size ? (inventory.has(sym) ? " in" : " out") : "");
+  const press = (sym: string) => (marking ? props.onMark(sym) : props.onPad(sym));
+  const title = (sym: string, example: string) => (marking ? `${sym}: ${inventory.has(sym) ? "in the language" : "not in the language"} (choose to change)` : `${sym}: ${example}. Choose to hear it`);
+  const lines: [number, number, number, number][] = [
+    [0, 0, 0, 1], [1, 0, 1, 1], [0, 0, 1, 0], [0, 1, 1, 1], [1 / 3, 0, 1 / 3, 1], [2 / 3, 0, 2 / 3, 1], [0, 0.5, 1, 0.5],
+  ];
+  return (
+    <div className="vowel-pad">
+      <svg viewBox={`-40 0 ${VIEW_W + 40} ${VIEW_H}`} role="group" aria-label="Vowel chart: choose a vowel to hear it">
+        {lines.map(([h0, b0, h1, b1], i) => {
+          const a = xy(h0, b0), z = xy(h1, b1);
+          return <line key={i} x1={a.x} y1={a.y} x2={z.x} y2={z.y} className={i < 4 ? "vc-edge" : "vc-grid"} />;
+        })}
+        <text x={xy(0, 0).x} y={14} className="vc-axis">Front</text>
+        <text x={xy(0, 0.5).x} y={14} className="vc-axis" textAnchor="middle">Central</text>
+        <text x={RIGHT} y={14} className="vc-axis" textAnchor="end">Back</text>
+        {[["Close", 0], ["Close-mid", 1 / 3], ["Open-mid", 2 / 3], ["Open", 1]].map(([name, h]) => (
+          <text key={name} x={xy(h as number, 0).x - 26} y={xy(h as number, 0).y + 4} className="vc-axis vc-height" textAnchor="end">
+            {name}
+          </text>
+        ))}
+        {CHART.map((v) => {
+          const [h, b] = IPA_PLACE[v.ipa] ?? [v.height, v.back];
+          const p = xy(h, b);
+          // as on the IPA chart: unrounded left of the dot, rounded right (ə on it)
+          const x = p.x + (v.ipa === "ə" ? 0 : v.round ? 11 : -11);
+          return (
+            <g key={v.ipa} className={`vp-vowel${cls(v.ipa)}`} role="button" tabIndex={0} aria-label={title(v.ipa, v.example)} onClick={() => press(v.ipa)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), press(v.ipa))}>
+              <title>{title(v.ipa, v.example)}</title>
+              <circle cx={p.x} cy={p.y} r={2.6} className="vc-dot" />
+              <rect x={x - 10} y={p.y - 11} width={20} height={22} rx={3} className="vp-hit" />
+              <text x={x} y={p.y + 6} textAnchor="middle" className="vc-sym">
+                {v.ipa}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+      {OFF_CHART.length > 0 && (
+        <div className="ipa-other" role="group" aria-label="Vowels off the chart: rhotic and apical">
+          <span className="ipa-other-label">Other</span>
+          {OFF_CHART.map((v) => (
+            <button key={v.ipa} type="button" className={`ipa${cls(v.ipa)}`} onClick={() => press(v.ipa)} title={title(v.ipa, v.example)}>
+              {v.ipa}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function VowelChart(props: { rules: string; onRules: (csv: string) => void; vowels: Map<string, [number, number, number | null] | null>; onPlay: (sym: string, at: [number, number, number]) => void }) {
   const svg = useRef<SVGSVGElement>(null);
   // the vowel being dragged, where it is now, and whether it has moved (a click plays instead)

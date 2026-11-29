@@ -110,6 +110,37 @@ fn a_nasal_release_opens_the_velum_and_a_lateral_one_the_sides() {
     let plan = plan_utterance(&tokenize_ipa("ˈatˡa"), &PlanOptions { body: "male".into(), t0: 0.05, ..Default::default() });
     let t = plan.segments.iter().find(|s| s.ipa == "t").unwrap();
     let lateral = plan.gestures.iter().find(|g| g.label_str() == "lateral release").expect("the sides drop");
-    assert!(lateral.t0 < t.t1 && lateral.end() > t.t1);
+    assert!(lateral.t0 <= t.t1 && lateral.end() > t.t1);
+}
+
+/// The lateral click ǁ lets go at the sides, its tip still on the ridge: the pocket pops out at
+/// the release (it was sealed like ǃ and, its tongue body fronted as an alveolar's, popped faintly
+/// 40 ms late as the back seal let go).
+#[test]
+fn the_lateral_click_pops_out_at_the_sides() {
+    let plan = plan_utterance(&tokenize_ipa("ˈaǁa"), &PlanOptions { body: "male".into(), t0: 0.05, ..Default::default() });
+    let c = plan.segments.iter().find(|s| s.ipa == "ǁ").unwrap();
+    let lateral = plan.gestures.iter().find(|g| g.label_str() == "lateral release").expect("the sides drop");
+    assert!((lateral.t0 - c.t1).abs() < 0.005);
+    // no tongue-body fronting under a click: its body is the back of the pocket
+    assert!(!plan.gestures.iter().any(|g| g.label_str() == "ǁ" && g.targets.get(ArticKey::TbX) == Some(3.2)));
+    let mut v = HumanVoice::new(FS, BODY_MALE, 2);
+    v.set_source(&SourcePatch::f0(112.0));
+    let plan = plan_utterance(&tokenize_ipa("ˈaǁa"), &PlanOptions { body: "male".into(), t0: 0.05, f0: Some(112.0), ..Default::default() });
+    v.schedule(&plan.gestures);
+    let mut out = vec![0.0f32; (FS * (plan.end + 0.3)).round() as usize];
+    let mut tip = vec![];
+    for ch in out.chunks_mut(48) {
+        v.render(ch);
+        tip.push(v.artic.x.get(ArticKey::TtY));
+    }
+    let rel = (c.t1 * FS) as usize;
+    let (k, peak) = out[rel - 240..rel + 2400].iter().enumerate().fold((0, 0f32), |m, (k, x)| if x.abs() > m.1 { (k, x.abs()) } else { m });
+    let at = rel - 240 + k;
+    let ms = (at as f64 - rel as f64) / FS * 1000.0;
+    println!("ǁ pop {peak:.3} at {ms:+.1} ms, tip y {:.2}", tip[at / 48]);
+    assert!(peak > 0.2 && ms.abs() < 5.0, "{peak} at {ms} ms");
+    // the tip still up at the ridge (ALV_STOP's y is 9.68; a vowel's tip is below 9)
+    assert!(tip[at / 48] > 9.3);
 }
 

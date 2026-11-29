@@ -3322,3 +3322,150 @@ html.in-browser .resize-grip {
 .in-plugin .ipa-chart .ipa-empty {
   height: 18px;
 }
+
+/* the chart screen's tabs: the consonant chart and the vowel chart */
+.chart-tabs {
+  display: flex;
+  gap: 2px;
+}
+
+.chart-tab {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 2px 8px;
+  font-family: var(--font);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.chart-tab.on {
+  color: var(--ink);
+  border-bottom-color: var(--amber);
+}
+
+/* the Other and Non-pulmonic rows, in labelled groups */
+.ipa-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 6px 1px 4px;
+  border-left: 1px solid var(--frame);
+}
+
+.ipa-group-label {
+  margin-right: 3px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--label-quiet);
+}
+
+/* the vowel tab: every vowel on the chart, to hear */
+.vowel-pad {
+  display: grid;
+  gap: 6px;
+  padding: 2px 12px 8px;
+  min-width: 0;
+}
+
+.vowel-pad svg {
+  width: 100%;
+  max-width: 520px;
+  height: auto;
+  user-select: none;
+}
+
+.vc-height {
+  font-size: 9px;
+}
+
+.vp-vowel {
+  cursor: pointer;
+}
+
+.vp-hit {
+  fill: transparent;
+}
+
+.vp-vowel:hover .vp-hit,
+.vp-vowel:focus-visible .vp-hit {
+  fill: var(--caliper-dim);
+}
+
+.vp-vowel.now .vc-sym {
+  fill: var(--green);
+}
+
+.vp-vowel.now .vp-hit {
+  stroke: var(--green);
+  stroke-width: 1;
+}
+
+.vp-vowel.in .vc-sym {
+  fill: var(--amber);
+}
+
+.vp-vowel.out .vc-sym {
+  fill: var(--label-quiet);
+}
+
+/* vowel symbols in a face with IPA's two-story a: Hershey's single-story a reads as ɑ, and the
+   vowel charts set the two side by side (open front a, open back ɑ) */
+.vc-sym,
+.vowel-pad .ipa-other button.ipa,
+.vc-palette .ipa-chip {
+  font-family: "Segoe UI", "Noto Sans", "DejaVu Sans", "Lucida Grande", "Helvetica Neue", sans-serif;
+}
+
+/* hovering a consonant lights its place and manner (both places of w, ɥ, ɕ, ɧ) */
+.ipa-chart th.lit {
+  color: var(--amber);
+  text-shadow: 0 0 4px rgba(255, 196, 0, 0.45);
+}
+
+.ipa-chart button.ipa.lit {
+  color: var(--amber);
+}
+
+/* the affricates and the non-pulmonic consonants, in tables of their own under the chart */
+.ipa-subcharts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding-top: 8px;
+}
+
+.ipa-subcharts .ipa-chart {
+  width: auto;
+  min-width: 0;
+  table-layout: auto;
+}
+
+.ipa-subcharts .ipa-chart thead th {
+  padding: 2px 8px;
+}
+
+.ipa-nonpulmonic td.np-sym {
+  border-right: 0;
+  text-align: right;
+}
+
+.ipa-nonpulmonic td.np-place {
+  border-left: 0;
+  padding: 0 8px 0 2px;
+  font-size: 11px;
+  text-align: left;
+  color: var(--text-dim);
+}
+
+/* an IPA symbol in a capitalised heading keeps its case */
+.ipa-sub {
+  text-transform: none;
+  font-size: 14px;
+  letter-spacing: 0;
+}

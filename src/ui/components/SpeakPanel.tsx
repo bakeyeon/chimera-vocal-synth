@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { skippedLines } from "../skipped.ts";
-import { applyRules, isVowelLetter, nextStatus, parseRules, setConsonant, setLanguage, type Status } from "../rules.ts";
+import { applyRules, isVowelLetter, nextStatus, parseRules, setConsonant, setLanguage, setVowel as setRuleVowel, type Status } from "../rules.ts";
 import { useStore } from "../store.ts";
 import { useSing } from "../singing.ts";
 import { speakText, speakPhrases, stopSpeaking, onPlan, currentPlan, spokenWordNow, speakingNow, useSpeech, textToPhrases } from "../speech.ts";
@@ -11,7 +11,7 @@ import { Menu, Slider } from "./Controls.tsx";
 import { Chip, Screen } from "./Screen.tsx";
 import { LangPick } from "./LangPick.tsx";
 import { RulesEditor } from "./RulesEditor.tsx";
-import { VowelChart, vowelPlace } from "./VowelChart.tsx";
+import { VowelChart, VowelPad, vowelPlace } from "./VowelChart.tsx";
 import { PRESETS, presetFor } from "../presets.ts";
 import { BASE } from "../../base.ts";
 import { ActionBar, PrimaryButton } from "./ActionBar.tsx";
@@ -29,21 +29,52 @@ const EXAMPLES: Record<Lang, string[]> = {
   tr: ["Merhaba, nasılsın?", "Bugün hava çok güzel.", "Türkçe konuşabiliyor musun?", "Şu köşe yaz köşesi, şu köşe kış köşesi."],
 };
 
-// IPA pulmonic consonant chart (rows = manner, columns = place); empty cells are null
-const PLACES = ["Bilabial", "Labiodental", "Dental", "Alveolar", "Postalveolar", "Retroflex", "Palatal", "Velar", "Uvular", "Pharyngeal", "Glottal"];
+// IPA pulmonic consonant chart (rows = manner, columns = place); a cell holds voiceless/voiced
+// pairs, null where there is none. The chart's "other symbols" sit in the cell nearest their place,
+// with their second place lit on hover (SECOND): w ʍ with the bilabials, ɥ beside j, ɕ ʑ with ʃ ʒ,
+// ɧ with x, ɺ beside ɾ, the epiglottals ʡ ʜ ʢ in the pharyngeal column.
+const PLACES = ["Bilabial", "Labiodental", "Dental", "Alveolar", "Postalveolar", "Retroflex", "Palatal", "Velar", "Uvular", "Pharyngeal/epiglottal", "Glottal"];
 /** short headings for the chart's narrow columns (the full names are the cells' titles) */
-const PLACE_SHORT = ["Bilab", "Labdent", "Dental", "Alveol", "Postalv", "Retrofl", "Palatal", "Velar", "Uvular", "Pharyn", "Glottal"];
+const PLACE_SHORT = ["Bilab", "Labdent", "Dental", "Alveol", "Postalv", "Retrofl", "Palatal", "Velar", "Uvular", "Phar/Epi", "Glottal"];
 const MANNER_SHORT: Record<string, string> = { "Lateral fricative": "Lat fric", Approximant: "Approx" };
 const CHART: [string, (string | null)[][]][] = [
-  ["Plosive", [["p", "b"], [null, null], [null, null], ["t", "d"], [null, null], ["ʈ", "ɖ"], ["c", "ɟ"], ["k", "g"], ["q", "ɢ"], [null, null], ["ʔ", null]]],
+  ["Plosive", [["p", "b"], [null, null], [null, null], ["t", "d"], [null, null], ["ʈ", "ɖ"], ["c", "ɟ"], ["k", "g"], ["q", "ɢ"], ["ʡ", null], ["ʔ", null]]],
   ["Nasal", [[null, "m"], [null, "ɱ"], [null, null], [null, "n"], [null, null], [null, "ɳ"], [null, "ɲ"], [null, "ŋ"], [null, "ɴ"], [null, null], [null, null]]],
   ["Trill", [[null, "ʙ"], [null, null], [null, null], [null, "r"], [null, null], [null, null], [null, null], [null, null], [null, "ʀ"], [null, null], [null, null]]],
-  ["Tap", [[null, null], [null, "ⱱ"], [null, null], [null, "ɾ"], [null, null], [null, "ɽ"], [null, null], [null, null], [null, null], [null, null], [null, null]]],
-  ["Fricative", [["ɸ", "β"], ["f", "v"], ["θ", "ð"], ["s", "z"], ["ʃ", "ʒ"], ["ʂ", "ʐ"], ["ç", "ʝ"], ["x", "ɣ"], ["χ", "ʁ"], ["ħ", "ʕ"], ["h", "ɦ"]]],
+  ["Tap", [[null, null], [null, "ⱱ"], [null, null], [null, "ɾ", null, "ɺ"], [null, null], [null, "ɽ"], [null, null], [null, null], [null, null], [null, null], [null, null]]],
+  ["Fricative", [["ɸ", "β"], ["f", "v"], ["θ", "ð"], ["s", "z"], ["ʃ", "ʒ", "ɕ", "ʑ"], ["ʂ", "ʐ"], ["ç", "ʝ"], ["x", "ɣ", "ɧ", null], ["χ", "ʁ"], ["ħ", "ʕ", "ʜ", "ʢ"], ["h", "ɦ"]]],
   ["Lateral fricative", [[null, null], [null, null], [null, null], ["ɬ", "ɮ"], [null, null], [null, null], [null, null], [null, null], [null, null], [null, null], [null, null]]],
-  ["Approximant", [[null, null], [null, "ʋ"], [null, null], [null, "ɹ"], [null, null], [null, "ɻ"], [null, "j"], [null, "ɰ"], [null, null], [null, null], [null, null]]],
+  ["Approximant", [["ʍ", "w"], [null, "ʋ"], [null, null], [null, "ɹ"], [null, null], [null, "ɻ"], [null, "j", null, "ɥ"], [null, "ɰ"], [null, null], [null, null], [null, null]]],
   ["Lateral", [[null, null], [null, null], [null, null], [null, "l"], [null, null], [null, "ɭ"], [null, "ʎ"], [null, "ʟ"], [null, null], [null, null], [null, null]]],
 ];
+/** a sound made at two places (or two ways) at once: the other place or manner it lights */
+const SECOND: Record<string, { places?: string[]; manners?: string[] }> = {
+  w: { places: ["Velar"] },
+  ʍ: { places: ["Velar"] },
+  ɥ: { places: ["Bilabial"] },
+  ɕ: { places: ["Palatal"] },
+  ʑ: { places: ["Palatal"] },
+  ɧ: { places: ["Postalveolar"] },
+  ɺ: { manners: ["Lateral"] },
+};
+/** the affricates: a stop and a fricative at one place, one sound */
+const AFFRICATE_PLACES = ["Labiodental", "Alveolar", "Postalveolar", "Alveolo-palatal", "Retroflex"];
+const AFFRICATES: (string | null)[][] = [["pf", null], ["ts", "dz"], ["tʃ", "dʒ"], ["tɕ", "dʑ"], ["tʂ", "dʐ"]];
+/** the non-pulmonic consonants as the IPA chart lays them out: [symbol, place] per column */
+const NON_PULMONIC: [string, [string, string][]][] = [
+  ["Clicks", [["ʘ", "Bilabial"], ["ǀ", "Dental"], ["ǃ", "(Post)alveolar"], ["ǂ", "Palatoalveolar"], ["ǁ", "Alveolar lateral"]]],
+  ["Voiced implosives", [["ɓ", "Bilabial"], ["ɗ", "Dental/alveolar"], ["ʄ", "Palatal"], ["ɠ", "Velar"], ["ʛ", "Uvular"]]],
+  ["Ejectives", [["pʼ", "Bilabial"], ["tʼ", "Dental/alveolar"], ["kʼ", "Velar"], ["sʼ", "Alveolar fricative"]]],
+];
+
+/** a consonant's full name, for its tooltip and the chart's heading ("Voiced labial-velar approximant") */
+export function consonantName(sym: string): string {
+  const ejective = sym.endsWith("\u02BC");
+  const c = CONSONANTS.find((x) => x.ipa === (ejective ? sym.slice(0, -1) : sym));
+  if (!c) return sym;
+  const name = ejective ? `${c.name.replace(/^voiceless /, "")}, ejective` : c.name;
+  return name[0].toUpperCase() + name.slice(1);
+}
 
 /** the segment sounding now in the current utterance */
 function soundingSegment(): string | null {
@@ -106,25 +137,46 @@ export const speechInfo: InfoFn = (m, _f, tele) => {
   return out;
 };
 
-/** consonants off the pulmonic chart that the voice says, for marking a language's inventory */
-/** consonants not made with the lungs' air: clicks, implosives, ejectives */
-const NON_PULMONIC = ["ʘ", "ǀ", "ǃ", "ǂ", "ǁ", "ɓ", "ɗ", "ʄ", "ɠ", "ʛ", "pʼ", "tʼ", "kʼ", "sʼ"];
-const OTHER = ["w", "ʍ", "ɥ", "ɕ", "ʑ", "ɧ", "ɺ", "ʜ", "ʢ", "ʡ", "ts", "dz", "tʃ", "dʒ", "tɕ", "dʑ", "pf"];
-
-/** The consonant chart: a symbol says itself between two vowels, or, while marking a language's
- *  inventory, cycles it through phoneme, (allophone) and not in the language. */
-function ConsonantChart(props: { onPad: (c: string) => void; marks: Map<string, Status>; marking: boolean; onMark: (c: string) => void }) {
+/** The consonant charts: the pulmonic chart, the affricates and the non-pulmonic consonants. A
+ *  symbol says itself between two vowels, or, while marking a language's inventory, cycles through
+ *  phoneme, (allophone) and not in the language. Hovering one lights its place and manner (both
+ *  places of a doubly articulated one) and names it. */
+function ConsonantChart(props: { onPad: (c: string) => void; marks: Map<string, Status>; marking: boolean; onMark: (c: string) => void; onHover: (c: string | null) => void }) {
   const { marks, marking } = props;
   // with an inventory, the language's own consonants stand out and the rest step back
   const cls = (sym: string) => (marks.size ? (marks.has(sym) ? " in" : " out") : "");
   const label = (sym: string) => (marks.get(sym) === "allophone" ? `(${sym})` : sym);
   const press = (sym: string) => (marking ? props.onMark(sym) : props.onPad(sym));
-  const title = (sym: string) => (marking ? `${sym}: ${marks.get(sym) ?? "not in the language"} (choose to change)` : "Say it between two vowels");
+  const title = (sym: string) => `${consonantName(sym)}. ${marking ? `${marks.get(sym) ?? "not in the language"} (choose to change)` : "Choose to hear it between two vowels"}`;
   const [now, setNow] = useState<string | null>(null);
   useEffect(() => {
     const id = setInterval(() => setNow(engine.latest ? soundingSegment() : null), 60);
     return () => clearInterval(id);
   }, []);
+  // what the pointer is on: its symbol, the place and manner it lights
+  const [lit, setLit] = useState<{ sym: string; places: string[]; manners: string[] } | null>(null);
+  const hover = (sym: string | null, place?: string, manner?: string) => {
+    setLit(sym ? { sym, places: [place ?? "", ...(SECOND[sym]?.places ?? [])], manners: [manner ?? "", ...(SECOND[sym]?.manners ?? [])] } : null);
+    props.onHover(sym);
+  };
+  // a symbol's button (a function, not a component: one made in render would remount each tick)
+  const sym = (s: string, place: string | undefined, manner: string | undefined, key?: string | number) => (
+    <button
+      key={key}
+      className={`ipa${s === now ? " now" : ""}${cls(s)}${lit?.sym === s ? " lit" : ""}`}
+      onClick={() => press(s)}
+      onPointerEnter={() => hover(s, place, manner)}
+      onPointerLeave={() => hover(null)}
+      onFocus={() => hover(s, place, manner)}
+      onBlur={() => hover(null)}
+      title={title(s)}
+      aria-label={`${s}: ${title(s)}`}
+    >
+      {label(s)}
+    </button>
+  );
+  const litPlace = (place: string) => (lit?.places.includes(place) ? " lit" : "");
+  const litManner = (manner: string) => (lit?.manners.includes(manner) ? " lit" : "");
   return (
     <div className="chart-scroll">
       <table className="ipa-chart">
@@ -132,7 +184,7 @@ function ConsonantChart(props: { onPad: (c: string) => void; marks: Map<string, 
           <tr>
             <th />
             {PLACES.map((p, i) => (
-              <th key={p} scope="col" title={p} aria-label={p}>
+              <th key={p} scope="col" title={p} aria-label={p} className={litPlace(p)}>
                 {PLACE_SHORT[i]}
               </th>
             ))}
@@ -141,43 +193,70 @@ function ConsonantChart(props: { onPad: (c: string) => void; marks: Map<string, 
         <tbody>
           {CHART.map(([manner, cells]) => (
             <tr key={manner}>
-              <th scope="row" title={manner} aria-label={manner}>
+              <th scope="row" title={manner} aria-label={manner} className={litManner(manner)}>
                 {MANNER_SHORT[manner] ?? manner}
               </th>
-              {cells.map((pair, i) => (
-                <td key={i}>
-                  {pair.map((sym, j) =>
-                    sym ? (
-                      <button key={j} className={`ipa${sym === now ? " now" : ""}${cls(sym)}`} onClick={() => press(sym)} title={title(sym)}>
-                        {label(sym)}
-                      </button>
-                    ) : (
-                      <span key={j} className="ipa-empty" />
-                    ),
-                  )}
-                </td>
+              {cells.map((cell, i) => (
+                <td key={i}>{cell.map((s, j) => (s ? sym(s, PLACES[i], manner, j) : <span key={j} className="ipa-empty" />))}</td>
               ))}
             </tr>
           ))}
         </tbody>
       </table>
-      {(
-        <div className="ipa-other" role="group" aria-label="Other consonants">
-          <span className="ipa-other-label">Other</span>
-          {OTHER.map((sym) => (
-            <button key={sym} className={`ipa${sym === now ? " now" : ""}${cls(sym)}`} onClick={() => press(sym)} title={title(sym)}>
-              {label(sym)}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="ipa-other" role="group" aria-label="Non-pulmonic consonants: clicks, implosives, ejectives">
-        <span className="ipa-other-label">Non-pulm.</span>
-        {NON_PULMONIC.map((sym) => (
-          <button key={sym} className={`ipa${sym === now ? " now" : ""}${cls(sym)}`} onClick={() => press(sym)} title={title(sym)}>
-            {label(sym)}
-          </button>
-        ))}
+      <div className="ipa-subcharts">
+        <table className="ipa-chart ipa-affricates">
+          <thead>
+            <tr>
+              <th />
+              {AFFRICATE_PLACES.map((p) => (
+                <th key={p} scope="col" title={p} className={litPlace(p)}>
+                  {p}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row" className={litManner("Affricate")}>
+                Affricate
+              </th>
+              {AFFRICATES.map((cell, i) => (
+                <td key={i}>{cell.map((s, j) => (s ? sym(s, AFFRICATE_PLACES[i], "Affricate", j) : <span key={j} className="ipa-empty" />))}</td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+        <table className="ipa-chart ipa-nonpulmonic" aria-label="Non-pulmonic consonants">
+          <thead>
+            <tr>
+              {NON_PULMONIC.map(([kind]) => (
+                <th key={kind} scope="col" colSpan={2} className={litManner(kind)}>
+                  {kind}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {[0, 1, 2, 3, 4].map((row) => (
+              <tr key={row}>
+                {NON_PULMONIC.map(([kind, syms]) =>
+                  syms[row] ? (
+                    [
+                      <td key={`${kind}s`} className="np-sym">
+                        {sym(syms[row][0], undefined, kind)}
+                      </td>,
+                      <td key={`${kind}p`} className="np-place">
+                        {syms[row][1]}
+                      </td>,
+                    ]
+                  ) : (
+                    <td key={kind} colSpan={2} />
+                  ),
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );
@@ -262,6 +341,16 @@ export function SpeakRight() {
   const asIpa = ipa || rulesOn;
   // marking the language's consonants in the chart (in Rules), instead of saying them
   const [marking, setMarking] = useState(false);
+  // the chart screen's tab: the consonant chart or the vowel chart
+  const [chartTab, setChartTab] = useState<"consonants" | "vowels">("consonants");
+  const [nowSound, setNowSound] = useState<string | null>(null);
+  // the consonant the pointer is on, named in the chart's heading
+  const [hovered, setHovered] = useState<string | null>(null);
+  useEffect(() => {
+    if (chartTab !== "vowels") return;
+    const id = setInterval(() => setNowSound(engine.latest ? soundingSegment() : null), 60);
+    return () => clearInterval(id);
+  }, [chartTab]);
   // a vowel the language places somewhere of its own is said there
   const vowelAt = (sym: string) => {
     const place = parsed.vowels.get(sym);
@@ -655,29 +744,63 @@ export function SpeakRight() {
       </Screen>
       <Screen
         className="s-chart"
-        title="Consonants"
-        sub={marking && rulesOn ? `Marking ${parsed.language || "the language"}: phoneme, (allophone), none` : "Between two vowels"}
-        tools={
-          <div className="vowel-pick" role="group" aria-label="Vowel around it">
-            {rulesOn && (
-              <Chip on={marking} onClick={() => setMarking(!marking)} title="Choose consonants to mark the language's inventory: phoneme, (allophone), not in it">
-                Mark
-              </Chip>
-            )}
-            {["ɑ", "i", "u", "ə"].map((v) => (
-              <Chip key={v} on={vowel === v} onClick={() => setVowel(v)} className="ipa-chip">
-                {v}
-              </Chip>
+        label={chartTab === "vowels" ? "Vowels" : "Consonants"}
+        lead={
+          <div className="chart-tabs" role="tablist" aria-label="Chart">
+            {(["consonants", "vowels"] as const).map((tab) => (
+              <button key={tab} type="button" role="tab" aria-selected={chartTab === tab} className={`chart-tab${chartTab === tab ? " on" : ""}`} onClick={() => setChartTab(tab)}>
+                {tab === "consonants" ? "Consonants" : "Vowels"}
+              </button>
             ))}
           </div>
         }
+        sub={
+          chartTab === "consonants" && hovered
+            ? (
+                <>
+                  {/* the heading is in capitals; the symbol is not (W is not w) */}
+                  <span className="ipa-sub">{hovered}</span> {consonantName(hovered)}
+                </>
+              )
+            : marking && rulesOn
+            ? `Marking ${parsed.language || "the language"}: ${chartTab === "vowels" ? "in it, or not" : "phoneme, (allophone), none"}`
+            : chartTab === "vowels"
+              ? "On its own"
+              : "Between two vowels"
+        }
+        tools={
+          <div className="vowel-pick" role="group" aria-label={chartTab === "vowels" ? "Chart tools" : "Vowel around it"}>
+            {rulesOn && (
+              <Chip on={marking} onClick={() => setMarking(!marking)} title={`Choose ${chartTab} to mark the language's inventory`}>
+                Mark
+              </Chip>
+            )}
+            {chartTab === "consonants" &&
+              ["ɑ", "i", "u", "ə"].map((v) => (
+                <Chip key={v} on={vowel === v} onClick={() => setVowel(v)} className="ipa-chip">
+                  {v}
+                </Chip>
+              ))}
+          </div>
+        }
       >
-        <ConsonantChart
-          onPad={(c) => void pad(c)}
-          marks={rulesOn ? parsed.consonants : new Map()}
-          marking={marking && rulesOn}
-          onMark={(c) => setRules(setConsonant(rules, c, nextStatus(parsed.consonants.get(c))))}
-        />
+        {chartTab === "consonants" ? (
+          <ConsonantChart
+            onPad={(c) => void pad(c)}
+            marks={rulesOn ? parsed.consonants : new Map()}
+            marking={marking && rulesOn}
+            onMark={(c) => setRules(setConsonant(rules, c, nextStatus(parsed.consonants.get(c))))}
+            onHover={setHovered}
+          />
+        ) : (
+          <VowelPad
+            onPad={(v) => void sayVowel(v, vowelPlace(v, parsed.vowels.get(v) ?? null))}
+            inventory={rulesOn ? parsed.vowels : new Map()}
+            marking={marking && rulesOn}
+            onMark={(v) => setRules(setRuleVowel(rules, v, parsed.vowels.has(v) ? undefined : null))}
+            now={nowSound}
+          />
+        )}
       </Screen>
       <Screen watch className="s-tube" title="Tube" sub="Glottis to lips">
         <TubeView />

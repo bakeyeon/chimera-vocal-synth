@@ -285,7 +285,7 @@ fn base() -> Vec<PhonemeDef> {
         c("ǃ", "alveolar click", M::Stop, Voiceless, "postalveolar", t(POSTALV_STOP), &TIP, 0.09).air(Airstream::Click),
         c("ǂ", "palatal click", M::Stop, Voiceless, "palatoalveolar", t(&[(TtX, 5.85), (TtY, 10.0)]), &TIP, 0.09).air(Airstream::Click),
         // ǁ: sealed at the alveolar ridge like ǃ (with its sides open the pocket had no seal and no
-        // pop); the model can't open the sides only at the release, so it is an approximation
+        // pop); the planner opens the sides at the release (`planner::own_release`)
         c("ǁ", "lateral click", M::Stop, Voiceless, "alveolar", t(ALV_STOP), &TIP, 0.09).air(Airstream::Click),
         c("ɧ", "voiceless palatal-velar fricative", M::Fricative, Voiceless, "velar", t(&[(TbX, 2.35), (TbY, 7.4), (LipProt, 0.9), (LipAp, 0.4), (LipWidth, 0.2)]), &[TbX, TbY, LipProt, LipAp, LipWidth], 0.12),
     ]

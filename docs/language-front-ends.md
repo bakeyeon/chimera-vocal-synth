@@ -489,7 +489,11 @@ And how a stop lets go (`Segment::release`):
   (`ak̚ta`) the next closure covers the first's release already, marked or not.
 - **Nasal release** `tⁿ`: the velum lowers at the release while the closure stays on, no aspiration.
 - **Lateral release** `tˡ` (coronal stops): the tongue's sides drop at the release while the tip
-  stays on the ridge.
+  stays on the ridge, quickly (the side channel at 6× its speed). The lateral click `ǁ` lets go
+  this way of its own accord (`planner::own_release`): before, it was sealed like `ǃ`, and as an
+  alveolar its tongue body was pulled forward under the closure, which shrank the pocket; it popped
+  faintly (0.070) 46 ms late, as the back seal let go. Now no click's tongue body is fronted, and
+  ǁ pops out at the sides at its release, 0.445 (ǃ 0.228), the tip still at the ridge.
 - `ᵐ ⁿ ᵑ` before a consonant and not after a stop are a prenasalized stop's nasal (`ⁿd`, as Bantu
   and Bamileke grammars write it): a 45 ms m, n or ŋ before it.
 
