@@ -59,6 +59,18 @@ pub enum Glottal {
     Breathy,
 }
 
+/// a consonant made with air other than the lungs' (the beatbox makes the same three)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Airstream {
+    /// glottalic out: the glottis sealed, the larynx rises and compresses the air behind the closure (pʼ)
+    Ejective,
+    /// glottalic in: the larynx lowers through a voiced closure (ɓ)
+    Implosive,
+    /// velaric: a pocket sealed front and back, hollowed by the tongue, pops inward (ǃ)
+    Click,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PhonemeDef {
@@ -86,6 +98,9 @@ pub struct PhonemeDef {
     /// glottal-only segments
     #[serde(skip_serializing_if = "Option::is_none")]
     pub glottal: Option<Glottal>,
+    /// not the lungs' air: implosives and clicks (an ejective is a mark, ʼ, on any stop)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub airstream: Option<Airstream>,
 }
 
 use ArticKey::*;
@@ -109,7 +124,7 @@ fn tg(a: Tg, b: Tg) -> ArticPatch {
 
 #[allow(clippy::too_many_arguments)]
 fn c(ipa: &'static str, name: &'static str, manner: Manner, voicing: Voicing, place: &'static str, targets: ArticPatch, dominant: &'static [ArticKey], dur: f64) -> PhonemeDef {
-    PhonemeDef { ipa, name, manner, voicing, place, targets, dominant, nasal: None, dur, area: None, cal_key: None, release: None, glottal: None }
+    PhonemeDef { ipa, name, manner, voicing, place, targets, dominant, nasal: None, dur, area: None, cal_key: None, release: None, glottal: None, airstream: None }
 }
 
 impl PhonemeDef {
@@ -128,6 +143,10 @@ impl PhonemeDef {
     }
     fn glot(mut self, g: Glottal) -> Self {
         self.glottal = Some(g);
+        self
+    }
+    fn air(mut self, a: Airstream) -> Self {
+        self.airstream = Some(a);
         self
     }
 }
@@ -253,6 +272,21 @@ fn base() -> Vec<PhonemeDef> {
         // ʡ: a glottal catch with the pharynx narrowed as for ʜ (the model has no epiglottal closure)
         c("ʡ", "epiglottal plosive", M::Glottal, Voiceless, "epiglottal", t(&[(Root, -1.0), (TbX, 1.2), (TbY, 6.0)]), &[Root, TbX, TbY], 0.07).glot(Glottal::Stop),
         // ɧ: Swedish sj, a velar fricative with the lips protruded (one of its descriptions)
+        // implosives: the voiced stops, said with the larynx lowering through the closure
+        c("ɓ", "voiced bilabial implosive", M::Stop, Voiced, "bilabial", t(BILABIAL), &LIPS, 0.075).air(Airstream::Implosive),
+        c("ɗ", "voiced alveolar implosive", M::Stop, Voiced, "alveolar", t(ALV_STOP), &TIP, 0.065).air(Airstream::Implosive),
+        c("ʄ", "voiced palatal implosive", M::Stop, Voiced, "palatal", t(PAL_STOP), &BODY, 0.075).air(Airstream::Implosive),
+        c("ɠ", "voiced velar implosive", M::Stop, Voiced, "velar", t(VEL_STOP), &[TbY], 0.075).air(Airstream::Implosive),
+        c("ʛ", "voiced uvular implosive", M::Stop, Voiced, "uvular", t(UVU_STOP), &BODY, 0.08).air(Airstream::Implosive),
+        // clicks: the front closure here; the planner adds the back seal and the hollowing (as
+        // the beatbox's tongue click). The front closures leave the tongue body free for the pocket
+        c("ʘ", "bilabial click", M::Stop, Voiceless, "bilabial", t(BILABIAL), &LIPS, 0.09).air(Airstream::Click),
+        c("ǀ", "dental click", M::Stop, Voiceless, "dental", t(DENT_STOP), &TIP, 0.09).air(Airstream::Click),
+        c("ǃ", "alveolar click", M::Stop, Voiceless, "postalveolar", t(POSTALV_STOP), &TIP, 0.09).air(Airstream::Click),
+        c("ǂ", "palatal click", M::Stop, Voiceless, "palatoalveolar", t(&[(TtX, 5.85), (TtY, 10.0)]), &TIP, 0.09).air(Airstream::Click),
+        // ǁ: sealed at the alveolar ridge like ǃ (with its sides open the pocket had no seal and no
+        // pop); the model can't open the sides only at the release, so it is an approximation
+        c("ǁ", "lateral click", M::Stop, Voiceless, "alveolar", t(ALV_STOP), &TIP, 0.09).air(Airstream::Click),
         c("ɧ", "voiceless palatal-velar fricative", M::Fricative, Voiceless, "velar", t(&[(TbX, 2.35), (TbY, 7.4), (LipProt, 0.9), (LipAp, 0.4), (LipWidth, 0.2)]), &[TbX, TbY, LipProt, LipAp, LipWidth], 0.12),
     ]
 }

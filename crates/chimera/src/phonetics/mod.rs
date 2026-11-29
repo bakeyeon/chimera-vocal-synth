@@ -98,6 +98,10 @@ pub struct Segment {
     /// voiceless. None or false: as the sound is
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub devoiced: Option<bool>,
+    /// an ejective (IPA ʼ after a voiceless stop, affricate or fricative): the glottis sealed and
+    /// the larynx raised behind the closure, no aspiration. None or false: the lungs' air
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ejective: Option<bool>,
 }
 
 /// A consonant's secondary articulation (`Segment::secondary`).

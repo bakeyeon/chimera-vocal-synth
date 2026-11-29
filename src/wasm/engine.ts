@@ -38,6 +38,8 @@ export interface ConsonantInfo {
   manner: string;
   voiced: boolean;
   place: string;
+  /** not the lungs' air: implosives and clicks (null: pulmonic) */
+  airstream: "implosive" | "click" | null;
 }
 
 const CATALOG = call<Catalog>("catalog");

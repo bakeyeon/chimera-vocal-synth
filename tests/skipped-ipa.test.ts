@@ -13,8 +13,8 @@ describe("skippedIpa", () => {
   test("tone letters are read now; unknown symbols come in input order, each once", () => {
     // the owner's paste is said whole: the tone letters go to the vowel before them
     expect(skippedIpa("ɕiɛ˥˩ɕiɛ˥")).toEqual({ unknown: [], noSound: [], ignoredMarks: [] });
-    const r = skippedIpa("aʘaǃaʘ");
-    expect(r.unknown).toEqual(["ʘ", "ǃ"]);
+    const r = skippedIpa("aʭaʬaʭ");
+    expect(r.unknown).toEqual(["ʭ", "ʬ"]);
     expect(r.noSound).toEqual([]);
     expect(r.ignoredMarks).toEqual([]);
   });
@@ -43,7 +43,7 @@ describe("the Speak notice", () => {
   });
 
   test("the delimiters of /phonemic/ and [phonetic] IPA are not listed", () => {
-    for (const t of ["/aǃ/", "[aǃ]"]) expect(skippedLines(t).map(skippedText)).toEqual(["Not said: ǃ"]);
+    for (const t of ["/aʬ/", "[aʬ]"]) expect(skippedLines(t).map(skippedText)).toEqual(["Not said: ʬ"]);
   });
 
   test("a symbol with no sound gets its own short line", () => {
@@ -57,7 +57,7 @@ describe("the Speak notice", () => {
   });
 
   test("one line per kind, in plain words", () => {
-    const lines = skippedLines("aǃ n̺");
-    expect(lines.map(skippedText)).toEqual(["Not said: ǃ", "Mark ignored: n̺"]);
+    const lines = skippedLines("aʬ n̺");
+    expect(lines.map(skippedText)).toEqual(["Not said: ʬ", "Mark ignored: n̺"]);
   });
 });

@@ -194,7 +194,7 @@ fn catalog() -> Res {
         // each consonant's description, for Speak's Compare (what differs between two sounds)
         "consonants": chimera::phonetics::inventory::consonants()
             .iter()
-            .map(|c| json!({ "ipa": c.ipa, "name": c.name, "manner": c.manner.as_str(), "voiced": c.voicing == chimera::phonetics::inventory::Voicing::Voiced, "place": c.place }))
+            .map(|c| json!({ "ipa": c.ipa, "name": c.name, "manner": c.manner.as_str(), "voiced": c.voicing == chimera::phonetics::inventory::Voicing::Voiced, "place": c.place, "airstream": c.airstream }))
             .collect::<Vec<_>>(),
         "demoSongs": songs::DEMO_SONGS,
         "vowels": vowel_data::VOWELS,

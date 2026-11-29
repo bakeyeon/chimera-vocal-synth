@@ -69,7 +69,7 @@ function pitchText(s: Segment): string {
 
 /** a sound as written in the summary: its symbol with what Speak's transcription adds */
 export function shown(s: Segment): string {
-  const marks = (s.devoiced ? "\u0325" : "") + (s.secondary ? { labialized: "ʷ", velarized: "ˠ", pharyngealized: "ˤ" }[s.secondary] : "");
+  const marks = (s.ejective ? "ʼ" : "") + (s.devoiced ? "\u0325" : "") + (s.secondary ? { labialized: "ʷ", velarized: "ˠ", pharyngealized: "ˤ" }[s.secondary] : "");
   const asp = s.aspirated === false ? "˭" : s.aspirated === true && (s.vot === undefined || s.vot >= 0.07) ? "ʰ" : "";
   return s.ipa + marks + asp + (toneText(s) && (s.contour?.length ?? 0) > 1 ? toneText(s) : "");
 }
@@ -140,6 +140,13 @@ function differ(a: Segment, b: Segment, inv: Inventory, same: string[]): Differe
       const c = inv.consonants.find((x) => x.ipa === s.ipa);
       for (const r of c ? placeRegions(c.place) : ["tongue" as Region]) regions.add(r);
     }
+  }
+  // the airstream: the lungs', an ejective's raised larynx, an implosive's lowered one, a click's pocket
+  const air = (s: Segment) => (s.ejective ? "ejective" : inv.consonants.find((c) => c.ipa === s.ipa)?.airstream ?? "pulmonic");
+  if (air(a) !== air(b)) {
+    what.push(`airstream: ${air(a)} → ${air(b)}`);
+    for (const x of [air(a), air(b)]) if (x === "ejective" || x === "implosive") regions.add("larynx");
+    if (air(a) === "click" || air(b) === "click") regions.add("tongue");
   }
   // a secondary articulation (ʷ ˠ ˤ) and devoicing (n̥), on any sound
   if (a.secondary !== b.secondary) {

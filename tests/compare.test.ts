@@ -67,3 +67,12 @@ describe("Compare: diacritics", () => {
     expect(d.regions).toEqual(["larynx"]);
   });
 });
+
+describe("Compare: airstreams", () => {
+  test("an ejective, an implosive and a click against their plain stops", () => {
+    expect(compare(ipa("ka"), ipa("kʼa"), inv).diffs[0].what).toEqual(["airstream: pulmonic → ejective"]);
+    expect(compare(ipa("ka"), ipa("kʼa"), inv).regions).toEqual(["larynx"]);
+    expect(compare(ipa("ba"), ipa("ɓa"), inv).diffs[0].what).toContain("airstream: pulmonic → implosive");
+    expect(compare(ipa("ta"), ipa("ǃa"), inv).diffs[0].what).toContain("airstream: pulmonic → click");
+  });
+});

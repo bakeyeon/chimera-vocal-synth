@@ -343,6 +343,15 @@ fn tokenize(input: &str, gaps: &mut Gaps) -> Vec<Segment> {
             i += 1;
             continue;
         }
+        // the ejective mark, on a voiceless stop, affricate or fricative (pʼ tsʼ sʼ)
+        if ch == 'ʼ' {
+            match out.last_mut().filter(|l| consonant(&l.ipa).is_some_and(|c| c.voicing == Voicing::Voiceless && matches!(c.manner, Manner::Stop | Manner::Affricate | Manner::Fricative) && c.airstream.is_none())) {
+                Some(last) => last.ejective = Some(true),
+                None => gaps.ignore(out.last(), ch),
+            }
+            i += 1;
+            continue;
+        }
         // secondary articulations, on a consonant made in the mouth: labialized, velarized, pharyngealized
         if ch == 'ʷ' || ch == 'ˠ' || ch == 'ˤ' {
             let sec = match ch {

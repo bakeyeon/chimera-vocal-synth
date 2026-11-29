@@ -7,7 +7,7 @@
 //! once it has capacity, for up to [`INLINE_SEGMENTS`] segments.
 
 use super::durations::{SegInfo, speech_durations};
-use super::inventory::{Glottal, Manner, PhonemeDef, Voicing, dental_closure, phoneme};
+use super::inventory::{Airstream, Glottal, Manner, PhonemeDef, Voicing, dental_closure, phoneme};
 use super::syllables::is_english_onset;
 use super::{Intonation, Plan, PlannedSegment, Secondary, Segment};
 use crate::anatomy::human::{ArticKey, ArticPatch, BodyMix, BodyName};
@@ -316,6 +316,7 @@ pub struct TimedSegment<'a> {
     pub vowel_at: Option<[f64; 3]>,
     pub secondary: Option<Secondary>,
     pub devoiced: Option<bool>,
+    pub ejective: Option<bool>,
 }
 
 /// What [`plan_timed`] returns besides the gestures.
@@ -354,6 +355,8 @@ struct Seg<'a> {
     secondary: Option<Secondary>,
     /// voiceless: see `Segment::devoiced`
     devoiced: Option<bool>,
+    /// an ejective: see `Segment::ejective`
+    ejective: Option<bool>,
 }
 
 /// glottal abduction of breathy voice: /ɦ/'s, a gap the folds still vibrate across
@@ -460,6 +463,7 @@ pub fn plan_utterance(input: &[Segment], o: &PlanOptions) -> Plan {
             vowel_at: s.vowel_at,
             secondary: s.secondary,
             devoiced: s.devoiced,
+            ejective: s.ejective,
         }
     });
     let mut gestures = Vec::new();
@@ -496,10 +500,10 @@ pub fn plan_timed<'a>(input: impl Iterator<Item = TimedSegment<'a>>, o: &PlanOpt
                     _ => (s.tone, None),
                 };
                 let register = if i == 0 { s.register } else { None };
-                segs.push(Seg { ipa: p, dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: i > 0, aspirated: None, vot: None, nasalized: s.nasalized, palatalized: None, breathy: s.breathy, glide: None, tone, contour, register, vowel_at: None, secondary: None, devoiced: s.devoiced });
+                segs.push(Seg { ipa: p, dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: i > 0, aspirated: None, vot: None, nasalized: s.nasalized, palatalized: None, breathy: s.breathy, glide: None, tone, contour, register, vowel_at: None, secondary: None, devoiced: s.devoiced, ejective: None });
             }
         } else {
-            segs.push(Seg { ipa: s.ipa, dur: s.dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: false, aspirated: s.aspirated, vot: s.vot, nasalized: s.nasalized, palatalized: s.palatalized, breathy: s.breathy, glide: s.glide, tone: s.tone, contour: s.contour, register: s.register, vowel_at: s.vowel_at, secondary: s.secondary, devoiced: s.devoiced });
+            segs.push(Seg { ipa: s.ipa, dur: s.dur, stress: s.stress, f0: s.f0, def: None, vowel: None, glide_from: false, aspirated: s.aspirated, vot: s.vot, nasalized: s.nasalized, palatalized: s.palatalized, breathy: s.breathy, glide: s.glide, tone: s.tone, contour: s.contour, register: s.register, vowel_at: s.vowel_at, secondary: s.secondary, devoiced: s.devoiced, ejective: s.ejective });
         }
     }
     for s in segs.iter_mut() {
@@ -645,6 +649,30 @@ pub fn plan_timed<'a>(input: impl Iterator<Item = TimedSegment<'a>>, o: &PlanOpt
             gestures.push(Gesture::new(t0, t1, 0.03, 0.03, 5.0, one(ControlKey::ABDUCTION, 0.1 * k2)).label("ɦ"));
         } else if def.glottal == Some(Glottal::Stop) {
             gestures.push(Gesture::new(t0, t1, 0.012, 0.015, 8.0, one(ControlKey::CLOSURE, 1.0)).label("ʔ"));
+        } else if s.ejective == Some(true) && def.voicing == Voicing::Voiceless {
+            // an ejective (the beatbox's kick): the glottis sealed through the closure and just
+            // past it, and the larynx rising like a piston just before the release, so the air
+            // behind the closure bursts out compressed, with no breath after it
+            let seal = Gesture::new(t0 - 0.012, t1 + 0.03, 0.012, 0.03, 8.0, one(ControlKey::CLOSURE, 1.0)).label("ejective");
+            voiced_again = seal.end();
+            gestures.push(seal);
+            let mut piston = Gesture::new(t1 - 0.07, t1 + 0.004, 0.03, 0.08, 40.0, artic_targets(&ArticPatch::default().with(ArticKey::Larynx, EJECTIVE_LARYNX))).label("ejective");
+            piston.speed = Some(3.0);
+            gestures.push(piston);
+        } else if def.airstream == Some(Airstream::Click) {
+            // a click (the beatbox's tongue click): the back of the tongue seals low against the
+            // velum behind the front closure, leaving a pocket, and the dorsum hollows it just
+            // before the front lets go, so the release pops inward. The folds stay apart
+            if let Some(k) = phoneme("k", body) {
+                let back = ArticPatch::default().with(ArticKey::TbX, 2.3).with(ArticKey::TbY, 7.85).with(ArticKey::Jaw, 0.4);
+                oral_gestures_into(&k, &back, t0, t1 + 0.035, 2.0, "click", gestures);
+            }
+            let mut hollow = Gesture::new(t1 - 0.03, t1 + 0.006, 0.04, 0.03, 40.0, artic_targets(&ArticPatch::default().with(ArticKey::Dorsum, 1.0))).label("click");
+            hollow.speed = Some(2.0);
+            gestures.push(hollow);
+            let folds = Gesture::new(t0, t1 + 0.02, 0.02, 0.03, 6.0, one(ControlKey::ABDUCTION, 0.22)).label("click");
+            voiced_again = folds.end();
+            gestures.push(folds);
         } else if def.voicing == Voicing::Voiceless {
             if def.manner == Manner::Affricate && s.aspirated.is_none() && s.vot.is_none() {
                 // apart from the closure on, and together again as the frication ends: in an
@@ -709,6 +737,11 @@ pub fn plan_timed<'a>(input: impl Iterator<Item = TimedSegment<'a>>, o: &PlanOpt
             if let Some(tg) = palatal_body(def, body) {
                 gestures.push(Gesture::new(t0, voiced_again, PALATAL_RAMP, PALATAL_RAMP, PALATAL_STRENGTH, artic_targets(&tg)).label("palatalized"));
             }
+        }
+        // an implosive: the larynx drops through the voiced closure, so the voice goes on and the
+        // air behind the closure rarefies
+        if def.airstream == Some(Airstream::Implosive) {
+            gestures.push(Gesture::new(t0, t1, 0.03, 0.04, 40.0, artic_targets(&ArticPatch::default().with(ArticKey::Larynx, IMPLOSIVE_LARYNX))).label("implosive"));
         }
         // a secondary articulation (ʷ ˠ ˤ), held like palatalization's tongue body: from the
         // consonant's start until the voice returns, on the coordinates it doesn't use itself
@@ -979,6 +1012,11 @@ fn place_rank(place: &str) -> Option<u8> {
 /// How much later a pre-placed closure behind another stop's closure is aimed (s): the time its
 /// shorter travel saves, so it seals as the front closure opens.
 const PLACED_CLOSURE_DELAY: f64 = 0.025;
+/// How high an ejective's larynx rises behind its closure (the beatbox kick's highest)
+const EJECTIVE_LARYNX: f64 = 1.6;
+/// How far an implosive's larynx drops through its closure
+const IMPLOSIVE_LARYNX: f64 = -1.0;
+
 /// At most this share of the vowel after an aspirated stop goes to its aspiration (the rest is voiced):
 /// enough that a syllable's own vowel (풀 alone, 206 ms) keeps the whole 90 ms its front end asks
 /// for, and an 80-90 ms vowel in a quick run (타쿠타쿠) still gets its voice.

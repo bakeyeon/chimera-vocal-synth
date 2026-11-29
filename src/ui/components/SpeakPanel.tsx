@@ -107,6 +107,8 @@ export const speechInfo: InfoFn = (m, _f, tele) => {
 };
 
 /** consonants off the pulmonic chart that the voice says, for marking a language's inventory */
+/** consonants not made with the lungs' air: clicks, implosives, ejectives */
+const NON_PULMONIC = ["ʘ", "ǀ", "ǃ", "ǂ", "ǁ", "ɓ", "ɗ", "ʄ", "ɠ", "ʛ", "pʼ", "tʼ", "kʼ", "sʼ"];
 const OTHER = ["w", "ʍ", "ɥ", "ɕ", "ʑ", "ɧ", "ɺ", "ʜ", "ʢ", "ʡ", "ts", "dz", "tʃ", "dʒ", "tɕ", "dʑ", "pf"];
 
 /** The consonant chart: a symbol says itself between two vowels, or, while marking a language's
@@ -169,6 +171,14 @@ function ConsonantChart(props: { onPad: (c: string) => void; marks: Map<string, 
           ))}
         </div>
       )}
+      <div className="ipa-other" role="group" aria-label="Non-pulmonic consonants: clicks, implosives, ejectives">
+        <span className="ipa-other-label">Non-pulm.</span>
+        {NON_PULMONIC.map((sym) => (
+          <button key={sym} className={`ipa${sym === now ? " now" : ""}${cls(sym)}`} onClick={() => press(sym)} title={title(sym)}>
+            {label(sym)}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
