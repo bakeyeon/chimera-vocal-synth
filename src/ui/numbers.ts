@@ -184,6 +184,9 @@ function koNative(n: number): string {
 const KO_NATIVE_COUNTERS = ["개", "명", "살", "시간", "시", "마리", "권", "잔", "병", "그릇", "대", "장", "켤레", "벌", "송이", "군데", "가지", "사람", "달", "번"];
 const KO_SINO_COUNTERS = ["개월", "년", "월", "일", "분", "초", "원", "층", "도", "주", "호", "번지", "퍼센트", "킬로", "미터", "인분"];
 
+/** nouns a 번 number names (1번 출구, 3번 버스, 5번 문제): the number is then a Sino label */
+const KO_LABELLED = ["출구", "버스", "방", "문제", "선수", "타자", "트랙", "게이트", "좌석", "자리", "홈", "승강장", "국도", "채널", "테이블", "창구", "칸", "사물함", "레인", "라인", "곡", "항목", "질문", "답", "마을버스", "번호"];
+
 function koreanCounted(text: string): string {
   const counters = [...KO_NATIVE_COUNTERS.map((c) => [c, true] as const), ...KO_SINO_COUNTERS.map((c) => [c, false] as const)].sort((a, b) => b[0].length - a[0].length);
   const alt = counters.map(([c]) => c).join("|");
@@ -193,6 +196,10 @@ function koreanCounted(text: string): string {
       const n = Number(d);
       return n >= 1 && n <= 99 ? `${n === 1 ? "첫" : koNative(n)} 번째` : m;
     })
+    // 번 naming something is Sino (1번 출구 일 번 출구, 제3번 제삼 번); counting times it is native
+    // (세 번), below: a label is told by the noun after it, or 제 before
+    .replace(new RegExp(`(제\\s*)?(\\d+)\\s*번(?=\\s*(${KO_LABELLED.join("|")}))`, "g"), (_m, je: string | undefined, d: string) => `${je ? "제" : ""}${ko(Number(d))} 번`)
+    .replace(/제\s*(\d+)\s*번/g, (_m, d: string) => `제${ko(Number(d))} 번`)
     .replace(new RegExp(`(\\d+)\\s*(${alt})`, "g"), (m, d: string, c: string) => {
       const n = Number(d);
       const native = counters.find(([x]) => x === c)![1];
@@ -246,7 +253,58 @@ function japaneseCounted(text: string): string {
   });
 }
 
-const COUNTED: Partial<Record<NumberLang, (t: string) => string>> = { ko: koreanCounted, en: englishOrdinals, zh: mandarinCounted, ja: japaneseCounted };
+/** Russian ordinal stems to 20, the tens and 100, and whether the ending takes the stress (второ́й) */
+const RU_ORD: Record<number, [string, boolean]> = {
+  1: ["пе́рв", false], 2: ["втор", true], 4: ["четвёрт", false], 5: ["пя́т", false], 6: ["шест", true], 7: ["седьм", true], 8: ["восьм", true], 9: ["девя́т", false], 10: ["деся́т", false],
+  20: ["двадца́т", false], 30: ["тридца́т", false], 40: ["сороков", true], 50: ["пятидеся́т", false], 60: ["шестидеся́т", false], 70: ["семидеся́т", false], 80: ["восьмидеся́т", false], 90: ["девяно́ст", false], 100: ["со́т", false], 1000: ["ты́сячн", false],
+};
+for (let t = 11; t <= 19; t++) RU_ORD[t] = [RU_TEENS[t - 10].replace(/ь$/, ""), false];
+
+/** a Russian ordinal's endings by the written one: [after a plain stem, stressed, for тре́тий] */
+type RuCase = "m" | "f" | "n" | "go" | "mu" | "m_" | "kh" | "yu";
+const RU_ENDINGS: Record<RuCase, [string, string, string]> = {
+  m: ["ый", "о́й", "тре́тий"],
+  f: ["ая", "а́я", "тре́тья"],
+  n: ["ое", "о́е", "тре́тье"],
+  go: ["ого", "о́го", "тре́тьего"],
+  mu: ["ому", "о́му", "тре́тьему"],
+  m_: ["ом", "о́м", "тре́тьем"],
+  kh: ["ых", "ы́х", "тре́тьих"],
+  yu: ["ую", "у́ю", "тре́тью"],
+};
+
+/** a Russian ordinal (1-й пе́рвый, 2-я втора́я, 3-е тре́тье, 5-го пя́того, 21-й два́дцать пе́рвый) to 199 and 1000 */
+function ruOrdinal(n: number, c: RuCase): string | null {
+  const last = (k: number): string | null => {
+    if (k === 3) return RU_ENDINGS[c][2];
+    const s = RU_ORD[k];
+    if (!s) return null;
+    return s[0] + RU_ENDINGS[c][s[1] ? 1 : 0];
+  };
+  if (n === 1000 || n <= 20 || (n < 100 && n % 10 === 0) || n === 100) return last(n);
+  if (n < 100) {
+    const l = last(n % 10);
+    return l && `${RU_TENS[Math.floor(n / 10)]} ${l}`;
+  }
+  if (n < 200) {
+    const rest = ruOrdinal(n - 100, c);
+    return rest && `сто ${rest}`;
+  }
+  return null;
+}
+
+/** Russian ordinals written with their ending (1-й, 2-я, 3-е, 5-го, 2-му, 4-м, 10-х, 3-ю, or the full
+ *  ending); the written ending picks the case (a feminine -й or an instrumental -м reads as the
+ *  masculine and the prepositional) */
+function russianOrdinals(text: string): string {
+  return text.replace(/(\d+)-(ого|го|ому|му|ом|ым|м|ых|х|ую|ю|ый|ой|ий|й|ая|я|ое|е)(?![а-яё])/gi, (m, d: string, end: string) => {
+    const e = end.toLowerCase();
+    const c: RuCase = e.endsWith("го") ? "go" : e.endsWith("му") ? "mu" : e.endsWith("м") ? "m_" : e.endsWith("х") ? "kh" : e.endsWith("ю") ? "yu" : e.endsWith("я") ? "f" : e.endsWith("е") ? "n" : "m";
+    return ruOrdinal(Number(d), c) ?? m;
+  });
+}
+
+const COUNTED: Partial<Record<NumberLang, (t: string) => string>> = { ko: koreanCounted, en: englishOrdinals, zh: mandarinCounted, ja: japaneseCounted, ru: russianOrdinals };
 
 /** the language that reads the numbers in `text`: its script's, else the words' language */
 export function numberLang(text: string, lang: "en" | "tr" = "en"): NumberLang {

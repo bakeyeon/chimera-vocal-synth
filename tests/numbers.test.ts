@@ -91,3 +91,30 @@ describe("counted things and ordinals", () => {
     expect(spellNumbers("20歳", "ja")).toBe("はたち");
   });
 });
+
+describe("Korean 번: a label or a count", () => {
+  test("a label (before the noun it names, or after 제) is Sino; a count of times is native", () => {
+    expect(spellNumbers("1번 출구", "ko")).toBe("일 번 출구");
+    expect(spellNumbers("3번 버스를 두 번 탔어요", "ko")).toBe("삼 번 버스를 두 번 탔어요");
+    expect(spellNumbers("제3번", "ko")).toBe("제삼 번");
+    expect(spellNumbers("3번 했어요", "ko")).toBe("세 번 했어요");
+    expect(spellNumbers("5번 문제", "ko")).toBe("오 번 문제");
+  });
+});
+
+describe("Russian ordinals", () => {
+  test("gender from the written ending, stress marked, compounds ordinal only at the end", () => {
+    expect(spellNumbers("1-й урок", "ru")).toBe("пе́рвый урок");
+    expect(spellNumbers("2-я неделя", "ru")).toBe("втора́я неделя");
+    expect(spellNumbers("3-е место", "ru")).toBe("тре́тье место");
+    expect(spellNumbers("21-й век", "ru")).toBe("два́дцать пе́рвый век");
+    expect(spellNumbers("40-й", "ru")).toBe("сороково́й");
+    expect(spellNumbers("115-й", "ru")).toBe("сто пятна́дцатый");
+    // the other cases by their written ending
+    expect(spellNumbers("5-го мая", "ru")).toBe("пя́того мая");
+    expect(spellNumbers("2-му", "ru")).toBe("второ́му");
+    expect(spellNumbers("в 3-м", "ru")).toBe("в тре́тьем");
+    expect(spellNumbers("в 90-х", "ru")).toBe("в девяно́стых");
+    expect(spellNumbers("3-ю", "ru")).toBe("тре́тью");
+  });
+});
