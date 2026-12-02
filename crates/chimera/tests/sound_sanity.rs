@@ -143,3 +143,38 @@ fn beta_is_between_b_and_v() {
     assert!(beta.voicing() > 0.6);
     assert!(beta.min_area() > 0.03 && beta.min_area() < 0.2, "β's slit {}", beta.min_area());
 }
+
+/// The fricatives made with the tongue body, x ç χ, were an [h] breathed through the mouth: the
+/// aspiration's highs got through their narrow channel and buried their own friction under a hiss
+/// above 6 kHz (x peaked at 7.8 kHz, as bright as s). Heard through it, the aspiration is muffled
+/// (human_airway: DORSAL_ASPIRATION_HZ), and the friction is on top: x and χ low, ç between them and s.
+#[test]
+fn back_fricatives_are_not_a_hiss() {
+    use chimera::analysis::fft::{Fft, hann, power_spectrum_db};
+    const N: usize = 2048;
+    let spectrum = |c: &str| {
+        let s = say(c);
+        let d = s.c.1 - s.c.0;
+        let (a, b) = (((s.c.0 + 0.25 * d) * FS) as usize, ((s.c.1 - 0.25 * d) * FS) as usize);
+        let (fft, win) = (Fft::new(N), hann(N));
+        let mut acc = vec![0.0; N / 2];
+        let mut i = a.saturating_sub(N / 2);
+        while i + N <= b + N / 2 {
+            let frame: Vec<f64> = s.out[i..i + N].iter().map(|x| *x as f64).collect();
+            for (k, db) in power_spectrum_db(&frame, &fft, &win).iter().take(N / 2).enumerate() {
+                acc[k] += 10f64.powf(db / 10.0);
+            }
+            i += 512;
+        }
+        let bin = FS / N as f64;
+        // the peak between 1 and 11 kHz, and the centre of gravity there
+        let (lo, hi) = ((1000.0 / bin) as usize, (11000.0 / bin) as usize);
+        let peak = (lo..hi).max_by(|x, y| acc[*x].partial_cmp(&acc[*y]).unwrap()).unwrap() as f64 * bin;
+        let centre = (lo..hi).map(|k| acc[k] * k as f64 * bin).sum::<f64>() / (lo..hi).map(|k| acc[k]).sum::<f64>();
+        (peak, centre)
+    };
+    let (s, x, c, chi) = (spectrum("s"), spectrum("x"), spectrum("ç"), spectrum("χ"));
+    println!("peak / centre (Hz): s {s:.0?}, ç {c:.0?}, x {x:.0?}, χ {chi:.0?}");
+    assert!(x.0 < 2500.0 && chi.0 < 2500.0, "x {x:?} χ {chi:?}: a velar or uvular fricative peaks low");
+    assert!(c.1 < s.1 && x.1 < c.1, "the centres: s {s:?} > ç {c:?} > x {x:?}");
+}

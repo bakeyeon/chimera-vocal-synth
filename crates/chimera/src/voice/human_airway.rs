@@ -13,6 +13,18 @@ use crate::physics::{C_SOUND, CM_H2O, RHO, WALL_NASAL, WALL_SOFT, WALL_TRACHEA};
 /// teeth. St is of order 1 for a near-circular jet such as /s/ or /ʃ/ (Krane 2005, JASA 118, eq. 13),
 /// and 1.0 is that, with no fitted factor. The real speakers' /s/ and /ʃ/ (TSP) start to fall at 0.8-1.0
 /// of this model's v/D (hill-climb log, experiments 21, 30 and 32).
+/// a fricative channel this far behind the teeth (cm, body-scaled) muffles the aspiration behind it,
+/// fully from the second distance on, down to this cutoff (Hz)
+const DORSAL_BEHIND_CM: f64 = 4.0;
+const DORSAL_FULL_CM: f64 = 5.0;
+const DORSAL_ASPIRATION_HZ: f64 = 1200.0;
+/// only a fricative's channel (cm², body-scaled; x's narrows to 0.13, ç's to 0.19, χ's to 0.24, wider
+/// as the slow tongue body comes and goes), fully below the first area, not at all from the second.
+/// With every narrowing a fricative's source weighs (to ~1 cm²), English's u and w lost their
+/// breathiness too: a male "hello world" moved by 3 dB. With these the English goldens move by
+/// 0.01 dB (male, child) and 0.3 dB (female, at a k's opening)
+const DORSAL_NARROW: f64 = 0.34;
+const DORSAL_OPEN: f64 = 0.42;
 const TEETH_STROUHAL: f64 = 1.0;
 /// Lower-airway resistance, male (cmH₂O per L/s): what air flowing out of the lungs loses below the
 /// modelled trachea. Plethysmography gives 1.3-1.5 from the mouth to the alveoli (DuBois 1956, Fisher
@@ -333,8 +345,6 @@ impl HumanAirway {
         let g = self.noise_gain;
         let mut list = core::mem::take(&mut self.noise_list);
         list.clear();
-        // aspiration: jet from the glottis hits the epilarynx/ventricular region
-        list.push(NoiseSpec::new(self.glottis_port, self.branch_of(self.pharynx, 1), self.branch_of(self.trachea, self.trachea.n as isize - 2), g.glottis).band(3500.0, 300.0));
         // narrowest open point in pharynx+oral (global position index p over concatenated tubes)
         let (n_ph, n_or) = (self.n_ph, self.n_or);
         let mut min_a = f64::INFINITY;
@@ -350,6 +360,19 @@ impl HumanAirway {
         // of geometry so sources fade in/out instead of toggling (toggling = audible noise bursts).
         let k2 = self.body.scale * self.body.scale;
         let w_area = if min_i >= 0 { 1.0 - smooth(0.35 * k2, FRICATION_FADE_AREA * k2, min_a) } else { 0.0 };
+        // aspiration: jet from the glottis hits the epilarynx/ventricular region. Heard through a
+        // fricative's narrow channel far behind the teeth (ç x χ) only its lower part gets out: the
+        // tube let its highs through, and those fricatives were an [h] breathed through the mouth,
+        // their own friction (x's peak at 1.5 kHz) under a hiss above 6 kHz. Not s ʃ f θ or h:
+        // there the cutoff is the 3.5 kHz it was
+        let dorsal = if min_i >= 0 && min_a < DORSAL_OPEN * k2 {
+            let s_min = if min_i < n_ph as isize { (min_i as f64 + 0.5) * self.ph_len / n_ph as f64 } else { self.ph_len + ((min_i - n_ph as isize) as f64 + 0.5) * self.or_len / n_or as f64 };
+            (1.0 - smooth(DORSAL_NARROW * k2, DORSAL_OPEN * k2, min_a)) * smooth(DORSAL_BEHIND_CM, DORSAL_FULL_CM, (f.teeth_s - s_min) / self.body.scale)
+        } else {
+            0.0
+        };
+        let aspiration_lp = if dorsal > 0.0 { 3500.0 + (DORSAL_ASPIRATION_HZ - 3500.0) * dorsal } else { 3500.0 };
+        list.push(NoiseSpec::new(self.glottis_port, self.branch_of(self.pharynx, 1), self.branch_of(self.trachea, self.trachea.n as isize - 2), g.glottis).band(aspiration_lp, 300.0));
         if w_area > 0.0 {
             let n_ph_i = n_ph as isize;
             let n_tot = (n_ph + n_or) as isize;
